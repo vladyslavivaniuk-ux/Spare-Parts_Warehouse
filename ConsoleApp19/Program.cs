@@ -1,13 +1,20 @@
 ﻿using System;
-using System.Text;
 
 namespace SparePartsWarehouse
 {
-    internal class Program
+    class Program
     {
+        const int CatCapacity = 20;
+        static int[] catIds = new int[CatCapacity];
+        static string[] catNames = new string[CatCapacity];
+        static bool[] catActive = new bool[CatCapacity];
+        static int catCount = 0;
+        static int nextCatId = 1;
+
         static void Main(string[] args)
         {
-            Console.OutputEncoding = Encoding.UTF8;
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Console.InputEncoding = System.Text.Encoding.UTF8;
 
             const int Capacity = 100;
             int[] ids = new int[Capacity];
@@ -21,112 +28,99 @@ namespace SparePartsWarehouse
 
             int count = 0;
             int nextId = 1;
-            bool running = true;
 
-            while (running)
+            InitDefaultCategories();
+
+            bool isRunning = true;
+            while (isRunning)
             {
-                ShowMenu();
-                string choice = Console.ReadLine();
+                Console.WriteLine();
+                Console.WriteLine("=== СКЛАД ЗАПЧАСТИН ===");
+                Console.WriteLine("1 — Показати всі записи");
+                Console.WriteLine("2 — Додати запис");
+                Console.WriteLine("3 — Пошук запчастин");
+                Console.WriteLine("4 — Редагувати запис");
+                Console.WriteLine("5 — Видалити запис");
+                Console.WriteLine("6 — Зведена таблиця (категорії / полиці)");
+                Console.WriteLine("7 — Сортування");
+                Console.WriteLine("8 — Зберегти у файл");
+                Console.WriteLine("9 — Завантажити з файлу");
+                Console.WriteLine("10 — Заповнити тестовими даними");
+                Console.WriteLine("11 — Довідник категорій");
+                Console.WriteLine("0 — Вихід");
+
+                int choice = ReadInt("Оберіть пункт меню: ", 0, 11);
                 Console.WriteLine();
 
                 switch (choice)
                 {
-                    case "1":
+                    case 1:
                         PrintAllParts(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
-                        Pause();
                         break;
-                    case "2":
+                    case 2:
                         AddPart(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, Capacity);
-                        Pause();
                         break;
-                    case "3":
+                    case 3:
                         SearchParts(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
-                        Pause();
                         break;
-                    case "4":
+                    case 4:
                         UpdatePart(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
-                        Pause();
                         break;
-                    case "5":
+                    case 5:
                         DeletePart(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count);
-                        Pause();
                         break;
-                    case "6":
-                    case "7":
-                    case "8":
-                    case "9":
+                    case 6:
+                    case 7:
+                    case 8:
+                    case 9:
                         Console.WriteLine("Поки не зроблено.");
-                        Pause();
                         break;
-                    case "10":
+                    case 10:
                         SeedTestData(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, Capacity);
-                        Pause();
                         break;
-                    case "11":
-                        ShowAbout();
-                        Pause();
+                    case 11:
+                        ManageCategories();
                         break;
-                    case "12":
-                        RunCostTabulation();
-                        Pause();
-                        break;
-                    case "13":
-                        RunSupplyReport();
-                        Pause();
-                        break;
-                    case "0":
-                        running = false;
-                        Console.WriteLine("До побачення.");
-                        break;
-                    default:
-                        Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
-                        Pause();
+                    case 0:
+                        isRunning = false;
+                        Console.WriteLine("Роботу завершено.");
                         break;
                 }
             }
         }
 
-        static void ShowMenu()
+        static int ReadInt(string prompt, int min, int max)
         {
-            Console.WriteLine("=== Склад запчастин ===");
-            Console.WriteLine("1  — показати всі записи");
-            Console.WriteLine("2  — додати запис");
-            Console.WriteLine("3  — знайти за умовою");
-            Console.WriteLine("4  — змінити запис");
-            Console.WriteLine("5  — видалити запис");
-            Console.WriteLine("6  — зведена таблиця");
-            Console.WriteLine("7  — зберегти у файл");
-            Console.WriteLine("8  — завантажити з файлу");
-            Console.WriteLine("9  — експорт у CSV");
-            Console.WriteLine("10 — заповнити тестовими даними");
-            Console.WriteLine("11 — про програму");
-            Console.WriteLine("12 — таблиця вартості партії деталей");
-            Console.WriteLine("13 — надходження деталей за категоріями та днями");
-            Console.WriteLine("0  — вихід");
-            Console.Write("Ваш вибір: ");
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = Console.ReadLine();
+                int value;
+                if (int.TryParse(input, out value) && value >= min && value <= max)
+                {
+                    return value;
+                }
+                Console.WriteLine("Помилка: введіть ціле число від {0} до {1}.", min, max);
+            }
         }
 
-        static void Pause()
+        static double ReadDouble(string prompt, double min, double max)
         {
-            Console.WriteLine("\nНатисніть будь-яку клавішу...");
-            Console.ReadKey(true);
-            Console.Clear();
-        }
-
-        static void ShowAbout()
-        {
-            Console.WriteLine("Тема: Склад запчастин");
-            Console.WriteLine("Сутності: Користувач, Деталь, Категорія (довідник)");
-            Console.WriteLine("Головна сутність: Деталь");
-            Console.WriteLine("Перелік полів та їх типи даних:");
-            Console.WriteLine("  - string артикул");
-            Console.WriteLine("  - string найменування");
-            Console.WriteLine("  - int код — категорія, з довідника");
-            Console.WriteLine("  - int кількість на складі");
-            Console.WriteLine("  - string мінімальний залишок");
-            Console.WriteLine("  - double ціна");
-            Console.WriteLine("  - string полиця");
-            Console.WriteLine("Підсумкова величина: позиції, яких менше за мінімальний залишок");
+            while (true)
+            {
+                Console.Write(prompt);
+                string input = Console.ReadLine();
+                if (input != null)
+                {
+                    input = input.Replace('.', ',');
+                }
+                double value;
+                if (double.TryParse(input, out value) && value >= min && value <= max)
+                {
+                    return value;
+                }
+                Console.WriteLine("Помилка: введіть число від {0} до {1}.", min, max);
+            }
         }
 
         static string ReadText(string prompt, int minLength)
@@ -139,97 +133,164 @@ namespace SparePartsWarehouse
                 {
                     return input.Trim();
                 }
-
                 Console.WriteLine("Помилка: рядок не може бути порожнім (мін. символів: {0}).", minLength);
             }
         }
 
-        static int ReadInt(string prompt, int min, int max)
+        static void InitDefaultCategories()
         {
-            while (true)
+            string[] defaults = { "Двигун", "Гальмівна система", "Електрика", "Мастила та рідини", "Підвіска" };
+            for (int i = 0; i < defaults.Length; i++)
             {
-                Console.Write(prompt);
-                int value;
-                if (int.TryParse(Console.ReadLine(), out value) && value >= min && value <= max)
-                {
-                    return value;
-                }
-
-                Console.WriteLine("Помилка: введіть ціле число від {0} до {1}.", min, max);
+                catIds[catCount] = nextCatId;
+                catNames[catCount] = defaults[i];
+                catActive[catCount] = true;
+                catCount++;
+                nextCatId++;
             }
         }
 
-        static double ReadDouble(string prompt, double min, double max)
+        static int CategoryIndex(int id)
         {
-            while (true)
+            for (int i = 0; i < catCount; i++)
             {
-                Console.Write(prompt);
-                double value;
-                if (double.TryParse(Console.ReadLine(), out value) && value >= min && value <= max)
-                {
-                    return value;
-                }
-
-                Console.WriteLine("Помилка: введіть число від {0} до {1}.", min, max);
-            }
-        }
-
-        static int FindIndexById(int[] ids, int count, int targetId)
-        {
-            for (int i = 0; i < count; i++)
-            {
-                if (ids[i] == targetId)
+                if (catIds[i] == id)
                 {
                     return i;
                 }
             }
-
             return -1;
         }
 
-        static void PrintPartHeader()
+        static string CategoryName(int id)
         {
-            Console.WriteLine(
-                "{0,4} | {1,-12} | {2,-24} | {3,5} | {4,9} | {5,10} | {6,11} | {7,-8}",
-                "№", "Артикул", "Найменування", "Кат.", "Кількість", "Мін. зал.", "Ціна (грн)", "Полиця");
-            Console.WriteLine(new string('-', 104));
+            int idx = CategoryIndex(id);
+            if (idx >= 0)
+            {
+                return catNames[idx];
+            }
+            return "(невідома)";
         }
 
-        static void PrintPartRow(
-            int[] ids,
-            string[] articles,
-            string[] names,
-            int[] categoryIds,
-            int[] quantities,
-            string[] minStocks,
-            double[] prices,
-            string[] shelves,
-            int index)
+        static void PrintCategories(bool onlyActive)
         {
-            Console.WriteLine(
-                "{0,4} | {1,-12} | {2,-24} | {3,5} | {4,9} | {5,10} | {6,11:F2} | {7,-8}",
-                ids[index],
-                articles[index],
-                names[index],
-                categoryIds[index],
-                quantities[index],
-                minStocks[index],
-                prices[index],
-                shelves[index]);
+            if (catCount == 0)
+            {
+                Console.WriteLine("Довідник категорій порожній.");
+                return;
+            }
+
+            int shown = 0;
+            Console.WriteLine("{0,4} | {1,-24} | {2,-10}", "Код", "Назва категорії", "Стан");
+            Console.WriteLine(new string('-', 44));
+            for (int i = 0; i < catCount; i++)
+            {
+                if (onlyActive && !catActive[i])
+                {
+                    continue;
+                }
+                string status = catActive[i] ? "Активна" : "Вимкнена";
+                Console.WriteLine("{0,4} | {1,-24} | {2,-10}", catIds[i], catNames[i], status);
+                shown++;
+            }
+
+            if (shown == 0)
+            {
+                Console.WriteLine("Немає активних категорій.");
+            }
+        }
+
+        static void AddCategory()
+        {
+            if (catCount >= CatCapacity)
+            {
+                Console.WriteLine("Довідник категорій заповнений.");
+                return;
+            }
+
+            string name = ReadText("Введіть назву нової категорії: ", 2);
+            for (int i = 0; i < catCount; i++)
+            {
+                if (catNames[i].ToLower() == name.ToLower())
+                {
+                    Console.WriteLine("Така категорія вже є.");
+                    return;
+                }
+            }
+
+            catIds[catCount] = nextCatId;
+            catNames[catCount] = name;
+            catActive[catCount] = true;
+            catCount++;
+            nextCatId++;
+            Console.WriteLine("Категорію «{0}» додано з кодом {1}.", name, catIds[catCount - 1]);
+        }
+
+        static void DeactivateCategory()
+        {
+            if (catCount == 0)
+            {
+                Console.WriteLine("Довідник категорій порожній.");
+                return;
+            }
+
+            PrintCategories(false);
+            int targetId = ReadInt("Введіть код категорії для вимкнення: ", 1, int.MaxValue);
+            int idx = CategoryIndex(targetId);
+
+            if (idx == -1)
+            {
+                Console.WriteLine("Категорію з кодом {0} не знайдено.", targetId);
+                return;
+            }
+
+            if (!catActive[idx])
+            {
+                Console.WriteLine("Ця категорія вже вимкнена.");
+                return;
+            }
+
+            catActive[idx] = false;
+            Console.WriteLine("Категорію «{0}» вимкнено.", catNames[idx]);
+        }
+
+        static void ManageCategories()
+        {
+            bool inMenu = true;
+            while (inMenu)
+            {
+                Console.WriteLine();
+                Console.WriteLine("--- Довідник категорій ---");
+                Console.WriteLine("1 — Показати всі категорії");
+                Console.WriteLine("2 — Додати категорію");
+                Console.WriteLine("3 — Вимкнути категорію");
+                Console.WriteLine("0 — Повернутися до головного меню");
+
+                int cmd = ReadInt("Оберіть дію (0 - 3): ", 0, 3);
+                Console.WriteLine();
+
+                switch (cmd)
+                {
+                    case 1:
+                        PrintCategories(false);
+                        break;
+                    case 2:
+                        AddCategory();
+                        break;
+                    case 3:
+                        DeactivateCategory();
+                        break;
+                    case 0:
+                        inMenu = false;
+                        break;
+                }
+            }
         }
 
         static void AddPart(
-            int[] ids,
-            string[] articles,
-            string[] names,
-            int[] categoryIds,
-            int[] quantities,
-            string[] minStocks,
-            double[] prices,
-            string[] shelves,
-            ref int count,
-            ref int nextId,
-            int capacity)
+            int[] ids, string[] articles, string[] names, int[] categoryIds,
+            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
+            ref int count, ref int nextId, int capacity)
         {
             if (count >= capacity)
             {
@@ -280,19 +341,31 @@ namespace SparePartsWarehouse
                     }
                 }
             }
-
             return lowStockCount;
         }
 
+        static void PrintPartHeader()
+        {
+            Console.WriteLine(
+                "{0,4} | {1,-12} | {2,-24} | {3,5} | {4,9} | {5,10} | {6,11} | {7,-8}",
+                "№", "Артикул", "Найменування", "Кат.", "Кількість", "Мін. зал.", "Ціна (грн)", "Полиця");
+            Console.WriteLine(new string('-', 104));
+        }
+
+        static void PrintPartRow(
+            int[] ids, string[] articles, string[] names, int[] categoryIds,
+            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
+            int index)
+        {
+            Console.WriteLine(
+                "{0,4} | {1,-12} | {2,-24} | {3,5} | {4,9} | {5,10} | {6,11:F2} | {7,-8}",
+                ids[index], articles[index], names[index], categoryIds[index],
+                quantities[index], minStocks[index], prices[index], shelves[index]);
+        }
+
         static void PrintAllParts(
-            int[] ids,
-            string[] articles,
-            string[] names,
-            int[] categoryIds,
-            int[] quantities,
-            string[] minStocks,
-            double[] prices,
-            string[] shelves,
+            int[] ids, string[] articles, string[] names, int[] categoryIds,
+            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
             int count)
         {
             if (count == 0)
@@ -311,15 +384,21 @@ namespace SparePartsWarehouse
             Console.WriteLine("\nЗаписів: {0}. Позицій, яких менше за мінімальний залишок: {1}.", count, lowStock);
         }
 
+        static int FindIndexById(int[] ids, int count, int targetId)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (ids[i] == targetId)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
         static void SearchParts(
-            int[] ids,
-            string[] articles,
-            string[] names,
-            int[] categoryIds,
-            int[] quantities,
-            string[] minStocks,
-            double[] prices,
-            string[] shelves,
+            int[] ids, string[] articles, string[] names, int[] categoryIds,
+            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
             int count)
         {
             if (count == 0)
@@ -375,14 +454,8 @@ namespace SparePartsWarehouse
         }
 
         static void UpdatePart(
-            int[] ids,
-            string[] articles,
-            string[] names,
-            int[] categoryIds,
-            int[] quantities,
-            string[] minStocks,
-            double[] prices,
-            string[] shelves,
+            int[] ids, string[] articles, string[] names, int[] categoryIds,
+            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
             int count)
         {
             if (count == 0)
@@ -446,14 +519,8 @@ namespace SparePartsWarehouse
         }
 
         static void DeletePart(
-            int[] ids,
-            string[] articles,
-            string[] names,
-            int[] categoryIds,
-            int[] quantities,
-            string[] minStocks,
-            double[] prices,
-            string[] shelves,
+            int[] ids, string[] articles, string[] names, int[] categoryIds,
+            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
             ref int count)
         {
             if (count == 0)
@@ -503,17 +570,9 @@ namespace SparePartsWarehouse
         }
 
         static void SeedTestData(
-            int[] ids,
-            string[] articles,
-            string[] names,
-            int[] categoryIds,
-            int[] quantities,
-            string[] minStocks,
-            double[] prices,
-            string[] shelves,
-            ref int count,
-            ref int nextId,
-            int capacity)
+            int[] ids, string[] articles, string[] names, int[] categoryIds,
+            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
+            ref int count, ref int nextId, int capacity)
         {
             string[] demoArticles = { "FLT-102", "BRK-405", "SPK-019", "BLT-880", "OIL-530", "SHK-214" };
             string[] demoNames = { "Фільтр масляний", "Колодки гальмівні", "Свічка запалювання", "Ремінь ГРМ", "Олива синтетична 5W-30", "Амортизатор передній" };
@@ -521,7 +580,7 @@ namespace SparePartsWarehouse
             int[] demoQuantities = { 4, 15, 3, 12, 6, 2 };
             string[] demoMinStocks = { "10", "8", "12", "5", "10", "4" };
             double[] demoPrices = { 320.00, 1450.50, 210.00, 980.00, 1650.00, 2890.00 };
-            string[] demoShelves = { "A-01", "B-04", "A-03", "C-11", "D-02", "B-09" };
+            string[] demoShelves = { "A-01", "B-04", "A-01", "C-11", "D-02", "B-04" };
 
             int added = 0;
             for (int i = 0; i < demoArticles.Length; i++)
@@ -545,85 +604,7 @@ namespace SparePartsWarehouse
                 nextId++;
                 added++;
             }
-
             Console.WriteLine("Додано {0} тестових записів про запчастини.", added);
-        }
-
-        static double CalculateBatchCost(double weight, double pricePerKg)
-        {
-            return weight * pricePerKg;
-        }
-
-        static void RunCostTabulation()
-        {
-            Console.WriteLine("--- Налаштування табуляції вартості партії деталей ---");
-            double from = ReadDouble("Введіть початкову вагу в кг (0,1 - 100): ", 0.1, 100.0);
-            double to = ReadDouble(string.Format("Введіть кінцеву вагу в кг ({0} - 500): ", from), from, 500.0);
-            double step = ReadDouble("Введіть крок ваги в кг (0,1 - 50): ", 0.1, 50.0);
-
-            Console.WriteLine();
-            PrintCostTable(from, to, step);
-        }
-
-        static void PrintCostTable(double from, double to, double step)
-        {
-            double pricePerKg = 245.50;
-
-            Console.WriteLine("{0,10} | {1,15}", "Вага (кг)", "Вартість (грн)");
-            Console.WriteLine(new string('-', 28));
-
-            for (double weight = from; weight <= to + 1e-9; weight += step)
-            {
-                double totalCost = CalculateBatchCost(weight, pricePerKg);
-                Console.WriteLine("{0,10:F1} | {1,15:F2}", weight, totalCost);
-            }
-        }
-
-        static void RunSupplyReport()
-        {
-            Console.WriteLine("--- Таблиця надходження запчастин (категорії / дні) ---\n");
-            int rows = ReadInt("Введіть кількість категорій запчастин (1 - 20): ", 1, 20);
-            int cols = ReadInt("Введіть кількість днів поставки (1 - 14): ", 1, 14);
-
-            Console.WriteLine();
-            PrintSupplyTable(rows, cols);
-        }
-
-        static void PrintSupplyTable(int rows, int cols)
-        {
-            int grandTotal = 0;
-            int[] colTotals = new int[cols];
-
-            Console.Write("{0,-14}", "Категорія");
-            for (int j = 1; j <= cols; j++)
-            {
-                Console.Write("{0,9}", "День " + j);
-            }
-            Console.WriteLine("{0,11}", "Підсумок");
-
-            for (int i = 1; i <= rows; i++)
-            {
-                Console.Write("{0,-14}", "Категорія " + i);
-                int rowSum = 0;
-
-                for (int j = 1; j <= cols; j++)
-                {
-                    int partsCount = (i * 7 + j * 13) % 50 + 5;
-                    Console.Write("{0,9}", partsCount);
-                    rowSum += partsCount;
-                    colTotals[j - 1] += partsCount;
-                }
-
-                Console.WriteLine("{0,11}", rowSum);
-                grandTotal += rowSum;
-            }
-
-            Console.Write("{0,-14}", "Підсумок");
-            for (int j = 0; j < cols; j++)
-            {
-                Console.Write("{0,9}", colTotals[j]);
-            }
-            Console.WriteLine("{0,11}", grandTotal);
         }
     }
 }
