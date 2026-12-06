@@ -12,39 +12,29 @@ namespace SparePartsWarehouse
 
             while (running)
             {
-                Console.WriteLine("=== Склад запчастин ===");
-                Console.WriteLine("1 — про програму");
-                Console.WriteLine("2 — таблиця вартості партії деталей");
-                Console.WriteLine("3 — надходження деталей за категоріями та днями");
-                Console.WriteLine("0 — вихід");
-                Console.Write("Ваш вибір: ");
+                ShowMenu();
                 string choice = Console.ReadLine();
                 Console.WriteLine();
 
                 switch (choice)
                 {
-                    case "1":
-                        ShowAbout();
-                        Pause();
-                        break;
-                    case "2":
-                        ShowCostTable();
-                        Pause();
-                        break;
-                    case "3":
-                        ShowSupplyTable();
-                        Pause();
-                        break;
-                    case "0":
-                        running = false;
-                        Console.WriteLine("До побачення.");
-                        break;
-                    default:
-                        Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
-                        Pause();
-                        break;
+                    case "1": ShowAbout(); Pause(); break;
+                    case "2": ShowCostTable(); Pause(); break;
+                    case "3": ShowSupplyTable(); Pause(); break;
+                    case "0": running = false; Console.WriteLine("До побачення."); break;
+                    default: Console.WriteLine("Немає такого пункту. Спробуйте ще раз."); Pause(); break;
                 }
             }
+        }
+
+        static void ShowMenu()
+        {
+            Console.WriteLine("=== Склад запчастин ===");
+            Console.WriteLine("1 — про програму");
+            Console.WriteLine("2 — таблиця вартості партії деталей");
+            Console.WriteLine("3 — надходження деталей за категоріями та днями");
+            Console.WriteLine("0 — вихід");
+            Console.Write("Ваш вибір: ");
         }
 
         static void Pause()
