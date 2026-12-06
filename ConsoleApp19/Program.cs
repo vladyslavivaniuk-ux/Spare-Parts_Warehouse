@@ -287,6 +287,38 @@ namespace SparePartsWarehouse
             }
         }
 
+        static int SelectActiveCategory()
+        {
+            bool hasActive = false;
+            for (int i = 0; i < catCount; i++)
+            {
+                if (catActive[i])
+                {
+                    hasActive = true;
+                    break;
+                }
+            }
+
+            if (!hasActive)
+            {
+                return -1;
+            }
+
+            Console.WriteLine("Доступні категорії:");
+            PrintCategories(true);
+
+            while (true)
+            {
+                int code = ReadInt("Оберіть код категорії: ", 1, int.MaxValue);
+                int idx = CategoryIndex(code);
+                if (idx >= 0 && catActive[idx])
+                {
+                    return code;
+                }
+                Console.WriteLine("Помилка: категорії з таким кодом не існує або вона вимкнена.");
+            }
+        }
+
         static void AddPart(
             int[] ids, string[] articles, string[] names, int[] categoryIds,
             int[] quantities, string[] minStocks, double[] prices, string[] shelves,
@@ -299,9 +331,15 @@ namespace SparePartsWarehouse
             }
 
             Console.WriteLine("--- Додавання нової деталі ---");
+            int categoryId = SelectActiveCategory();
+            if (categoryId == -1)
+            {
+                Console.WriteLine("Немає жодної активної категорії. Спочатку додайте категорію у довіднику.");
+                return;
+            }
+
             string article = ReadText("Артикул (наприклад, BRK-001): ", 2);
             string name = ReadText("Найменування деталі: ", 2);
-            int categoryId = ReadInt("Код категорії з довідника (1 - 5): ", 1, 5);
             int quantity = ReadInt("Кількість на складі (0 - 100000): ", 0, 100000);
             int minStockNum = ReadInt("Мінімальний залишок (0 - 100000): ", 0, 100000);
             double price = ReadDouble("Ціна за одиницю (грн, 0,01 - 1000000): ", 0.01, 1000000.0);
@@ -347,9 +385,9 @@ namespace SparePartsWarehouse
         static void PrintPartHeader()
         {
             Console.WriteLine(
-                "{0,4} | {1,-12} | {2,-24} | {3,5} | {4,9} | {5,10} | {6,11} | {7,-8}",
-                "№", "Артикул", "Найменування", "Кат.", "Кількість", "Мін. зал.", "Ціна (грн)", "Полиця");
-            Console.WriteLine(new string('-', 104));
+                "{0,4} | {1,-10} | {2,-22} | {3,-18} | {4,9} | {5,10} | {6,11} | {7,-7}",
+                "№", "Артикул", "Найменування", "Категорія", "Кількість", "Мін. зал.", "Ціна (грн)", "Полиця");
+            Console.WriteLine(new string('-', 114));
         }
 
         static void PrintPartRow(
@@ -358,8 +396,8 @@ namespace SparePartsWarehouse
             int index)
         {
             Console.WriteLine(
-                "{0,4} | {1,-12} | {2,-24} | {3,5} | {4,9} | {5,10} | {6,11:F2} | {7,-8}",
-                ids[index], articles[index], names[index], categoryIds[index],
+                "{0,4} | {1,-10} | {2,-22} | {3,-18} | {4,9} | {5,10} | {6,11:F2} | {7,-7}",
+                ids[index], articles[index], names[index], CategoryName(categoryIds[index]),
                 quantities[index], minStocks[index], prices[index], shelves[index]);
         }
 
@@ -408,7 +446,7 @@ namespace SparePartsWarehouse
             }
 
             Console.WriteLine("--- Пошук запчастин ---");
-            Console.WriteLine("1 — пошук за кодом категорії");
+            Console.WriteLine("1 — пошук за категорією");
             Console.WriteLine("2 — пошук за частиною найменування або артикулу");
             int mode = ReadInt("Оберіть режим пошуку (1 - 2): ", 1, 2);
 
@@ -416,7 +454,8 @@ namespace SparePartsWarehouse
 
             if (mode == 1)
             {
-                int targetCat = ReadInt("Введіть код категорії (1 - 5): ", 1, 5);
+                PrintCategories(false);
+                int targetCat = ReadInt("Введіть код категорії: ", 1, int.MaxValue);
                 Console.WriteLine();
                 PrintPartHeader();
                 for (int i = 0; i < count; i++)
