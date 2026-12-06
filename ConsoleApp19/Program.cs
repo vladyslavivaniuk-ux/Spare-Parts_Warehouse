@@ -70,7 +70,7 @@ namespace SparePartsWarehouse
                         DeletePart(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count);
                         break;
                     case 6:
-                        ShowBasicPivot(categoryIds, shelves, count);
+                        ShowPivotReport(categoryIds, quantities, shelves, count);
                         break;
                     case 7:
                     case 8:
@@ -685,7 +685,9 @@ namespace SparePartsWarehouse
             return -1;
         }
 
-        static int[,] BuildCountGrid(int[] categoryIds, string[] shelves, int count, string[] uniqueShelves, int shelfCount)
+        static int[,] BuildPivotGrid(
+            int[] categoryIds, int[] quantities, string[] shelves,
+            int count, string[] uniqueShelves, int shelfCount, int mode)
         {
             int[,] grid = new int[catCount, shelfCount];
             for (int k = 0; k < count; k++)
@@ -694,44 +696,98 @@ namespace SparePartsWarehouse
                 int col = FindShelfIndex(uniqueShelves, shelfCount, shelves[k]);
                 if (row >= 0 && col >= 0)
                 {
-                    grid[row, col]++;
+                    if (mode == 1)
+                    {
+                        grid[row, col]++;
+                    }
+                    else
+                    {
+                        grid[row, col] += quantities[k];
+                    }
                 }
             }
             return grid;
         }
 
-        static void ShowBasicPivot(int[] categoryIds, string[] shelves, int count)
+        static void PrintPivotGrid(int[,] grid, string[] uniqueShelves, int mode)
         {
-            if (catCount == 0 || count == 0)
-            {
-                Console.WriteLine("Немає даних для побудови зведеної таблиці.");
-                return;
-            }
-
-            string[] uniqueShelves = new string[count];
-            int shelfCount = CollectUniqueShelves(shelves, count, uniqueShelves);
-            int[,] grid = BuildCountGrid(categoryIds, shelves, count, uniqueShelves, shelfCount);
-
             int rows = grid.GetLength(0);
             int cols = grid.GetLength(1);
+
+            string title = mode == 1
+                ? "Зведена таблиця: кількість позицій (категорії x полиці)"
+                : "Зведена таблиця: сумарний залишок одиниць на складі (категорії x полиці)";
+            Console.WriteLine(title);
 
             Console.Write("{0,-20} |", "Категорія \\ Полиця");
             for (int j = 0; j < cols; j++)
             {
                 Console.Write("{0,8} |", uniqueShelves[j]);
             }
-            Console.WriteLine();
-            Console.WriteLine(new string('-', 22 + cols * 10));
+            Console.WriteLine("{0,10}", "Разом");
+
+            int lineLen = 22 + cols * 10 + 10;
+            Console.WriteLine(new string('-', lineLen));
+
+            int[] colTotals = new int[cols];
+            int grandTotalByRows = 0;
 
             for (int i = 0; i < rows; i++)
             {
+                int rowTotal = 0;
                 Console.Write("{0,-20} |", catNames[i]);
                 for (int j = 0; j < cols; j++)
                 {
-                    Console.Write("{0,8} |", grid[i, j]);
+                    int val = grid[i, j];
+                    Console.Write("{0,8} |", val);
+                    rowTotal += val;
+                    colTotals[j] += val;
                 }
-                Console.WriteLine();
+                Console.WriteLine("{0,10}", rowTotal);
+                grandTotalByRows += rowTotal;
             }
+
+            Console.WriteLine(new string('-', lineLen));
+            Console.Write("{0,-20} |", "Разом по полицях");
+            int grandTotalByCols = 0;
+            for (int j = 0; j < cols; j++)
+            {
+                Console.Write("{0,8} |", colTotals[j]);
+                grandTotalByCols += colTotals[j];
+            }
+            Console.WriteLine("{0,10}", grandTotalByRows);
+
+            Console.WriteLine(
+                "\nПеревірка підсумків: сума рядків = {0}, сума стовпців = {1} ({2}).",
+                grandTotalByRows,
+                grandTotalByCols,
+                grandTotalByRows == grandTotalByCols ? "збігаються" : "помилка");
+        }
+
+        static void ShowPivotReport(int[] categoryIds, int[] quantities, string[] shelves, int count)
+        {
+            if (catCount == 0)
+            {
+                Console.WriteLine("Довідник категорій порожній. Неможливо побудувати таблицю.");
+                return;
+            }
+
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище записів порожнє. Немає даних для зведеної таблиці.");
+                return;
+            }
+
+            Console.WriteLine("--- Зведена таблиця ---");
+            Console.WriteLine("1 — кількість позицій запчастин");
+            Console.WriteLine("2 — сума кількості одиниць на складі");
+            int mode = ReadInt("Оберіть показник для комірок (1 - 2): ", 1, 2);
+            Console.WriteLine();
+
+            string[] uniqueShelves = new string[count];
+            int shelfCount = CollectUniqueShelves(shelves, count, uniqueShelves);
+            int[,] grid = BuildPivotGrid(categoryIds, quantities, shelves, count, uniqueShelves, shelfCount, mode);
+            PrintPivotGrid(grid, uniqueShelves, mode);
         }
     }
 }
