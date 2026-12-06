@@ -70,6 +70,8 @@ namespace SparePartsWarehouse
                         DeletePart(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count);
                         break;
                     case 6:
+                        ShowBasicPivot(categoryIds, shelves, count);
+                        break;
                     case 7:
                     case 8:
                     case 9:
@@ -644,6 +646,92 @@ namespace SparePartsWarehouse
                 added++;
             }
             Console.WriteLine("Додано {0} тестових записів про запчастини.", added);
+        }
+
+        static int CollectUniqueShelves(string[] shelves, int count, string[] uniqueShelves)
+        {
+            int shelfCount = 0;
+            for (int i = 0; i < count; i++)
+            {
+                string current = shelves[i].Trim().ToUpper();
+                bool exists = false;
+                for (int j = 0; j < shelfCount; j++)
+                {
+                    if (uniqueShelves[j] == current)
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+                if (!exists)
+                {
+                    uniqueShelves[shelfCount] = current;
+                    shelfCount++;
+                }
+            }
+            return shelfCount;
+        }
+
+        static int FindShelfIndex(string[] uniqueShelves, int shelfCount, string shelf)
+        {
+            string normalized = shelf.Trim().ToUpper();
+            for (int j = 0; j < shelfCount; j++)
+            {
+                if (uniqueShelves[j] == normalized)
+                {
+                    return j;
+                }
+            }
+            return -1;
+        }
+
+        static int[,] BuildCountGrid(int[] categoryIds, string[] shelves, int count, string[] uniqueShelves, int shelfCount)
+        {
+            int[,] grid = new int[catCount, shelfCount];
+            for (int k = 0; k < count; k++)
+            {
+                int row = CategoryIndex(categoryIds[k]);
+                int col = FindShelfIndex(uniqueShelves, shelfCount, shelves[k]);
+                if (row >= 0 && col >= 0)
+                {
+                    grid[row, col]++;
+                }
+            }
+            return grid;
+        }
+
+        static void ShowBasicPivot(int[] categoryIds, string[] shelves, int count)
+        {
+            if (catCount == 0 || count == 0)
+            {
+                Console.WriteLine("Немає даних для побудови зведеної таблиці.");
+                return;
+            }
+
+            string[] uniqueShelves = new string[count];
+            int shelfCount = CollectUniqueShelves(shelves, count, uniqueShelves);
+            int[,] grid = BuildCountGrid(categoryIds, shelves, count, uniqueShelves, shelfCount);
+
+            int rows = grid.GetLength(0);
+            int cols = grid.GetLength(1);
+
+            Console.Write("{0,-20} |", "Категорія \\ Полиця");
+            for (int j = 0; j < cols; j++)
+            {
+                Console.Write("{0,8} |", uniqueShelves[j]);
+            }
+            Console.WriteLine();
+            Console.WriteLine(new string('-', 22 + cols * 10));
+
+            for (int i = 0; i < rows; i++)
+            {
+                Console.Write("{0,-20} |", catNames[i]);
+                for (int j = 0; j < cols; j++)
+                {
+                    Console.Write("{0,8} |", grid[i, j]);
+                }
+                Console.WriteLine();
+            }
         }
     }
 }
