@@ -8,6 +8,9 @@ namespace SparePartsWarehouse
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
+            const int Capacity = 100;
+            double[] partPrices = new double[Capacity];
+            int count = 0;
             bool running = true;
 
             while (running)
@@ -18,11 +21,32 @@ namespace SparePartsWarehouse
 
                 switch (choice)
                 {
-                    case "1": ShowAbout(); Pause(); break;
-                    case "2": RunCostTabulation(); Pause(); break;
-                    case "3": RunSupplyReport(); Pause(); break;
-                    case "0": running = false; Console.WriteLine("До побачення."); break;
-                    default: Console.WriteLine("Немає такого пункту. Спробуйте ще раз."); Pause(); break;
+                    case "1":
+                        ShowAbout();
+                        Pause();
+                        break;
+                    case "2":
+                        RunCostTabulation();
+                        Pause();
+                        break;
+                    case "3":
+                        RunSupplyReport();
+                        Pause();
+                        break;
+                    case "4":
+                        double newPrice = ReadDouble("Введіть ціну запчастини (грн, 0,01 - 100000): ", 0.01, 100000.0);
+                        AddPrice(partPrices, ref count, newPrice, Capacity);
+                        Console.WriteLine("Поточна кількість записів у Main: {0}", count);
+                        Pause();
+                        break;
+                    case "0":
+                        running = false;
+                        Console.WriteLine("До побачення.");
+                        break;
+                    default:
+                        Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
+                        Pause();
+                        break;
                 }
             }
         }
@@ -33,6 +57,7 @@ namespace SparePartsWarehouse
             Console.WriteLine("1 — про програму");
             Console.WriteLine("2 — таблиця вартості партії деталей");
             Console.WriteLine("3 — надходження деталей за категоріями та днями");
+            Console.WriteLine("4 — додати ціну деталі");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -102,6 +127,19 @@ namespace SparePartsWarehouse
 
                 return value;
             }
+        }
+
+        static void AddPrice(double[] prices, ref int count, double newPrice, int capacity)
+        {
+            if (count >= capacity)
+            {
+                Console.WriteLine("Сховище заповнене. Більше не можна додати записів.");
+                return;
+            }
+
+            prices[count] = newPrice;
+            count++;
+            Console.WriteLine("Ціну успішно додано.");
         }
 
         static double CalculateBatchCost(double weight, double pricePerKg)
