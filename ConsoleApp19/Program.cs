@@ -40,6 +40,9 @@ namespace SparePartsWarehouse
                         Pause();
                         break;
                     case "3":
+                        SearchParts(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
+                        Pause();
+                        break;
                     case "4":
                     case "5":
                     case "6":
@@ -165,6 +168,50 @@ namespace SparePartsWarehouse
             }
         }
 
+        static int FindIndexById(int[] ids, int count, int targetId)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (ids[i] == targetId)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        static void PrintPartHeader()
+        {
+            Console.WriteLine(
+                "{0,4} | {1,-12} | {2,-24} | {3,5} | {4,9} | {5,10} | {6,11} | {7,-8}",
+                "№", "Артикул", "Найменування", "Кат.", "Кількість", "Мін. зал.", "Ціна (грн)", "Полиця");
+            Console.WriteLine(new string('-', 104));
+        }
+
+        static void PrintPartRow(
+            int[] ids,
+            string[] articles,
+            string[] names,
+            int[] categoryIds,
+            int[] quantities,
+            string[] minStocks,
+            double[] prices,
+            string[] shelves,
+            int index)
+        {
+            Console.WriteLine(
+                "{0,4} | {1,-12} | {2,-24} | {3,5} | {4,9} | {5,10} | {6,11:F2} | {7,-8}",
+                ids[index],
+                articles[index],
+                names[index],
+                categoryIds[index],
+                quantities[index],
+                minStocks[index],
+                prices[index],
+                shelves[index]);
+        }
+
         static void AddPart(
             int[] ids,
             string[] articles,
@@ -248,27 +295,77 @@ namespace SparePartsWarehouse
                 return;
             }
 
-            Console.WriteLine(
-                "{0,4} | {1,-12} | {2,-24} | {3,5} | {4,9} | {5,10} | {6,11} | {7,-8}",
-                "№", "Артикул", "Найменування", "Кат.", "Кількість", "Мін. зал.", "Ціна (грн)", "Полиця");
-            Console.WriteLine(new string('-', 104));
-
+            PrintPartHeader();
             for (int i = 0; i < count; i++)
             {
-                Console.WriteLine(
-                    "{0,4} | {1,-12} | {2,-24} | {3,5} | {4,9} | {5,10} | {6,11:F2} | {7,-8}",
-                    ids[i],
-                    articles[i],
-                    names[i],
-                    categoryIds[i],
-                    quantities[i],
-                    minStocks[i],
-                    prices[i],
-                    shelves[i]);
+                PrintPartRow(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, i);
             }
 
             int lowStock = CountLowStockParts(quantities, minStocks, count);
             Console.WriteLine("\nЗаписів: {0}. Позицій, яких менше за мінімальний залишок: {1}.", count, lowStock);
+        }
+
+        static void SearchParts(
+            int[] ids,
+            string[] articles,
+            string[] names,
+            int[] categoryIds,
+            int[] quantities,
+            string[] minStocks,
+            double[] prices,
+            string[] shelves,
+            int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Список порожній. Немає чого шукати.");
+                return;
+            }
+
+            Console.WriteLine("--- Пошук запчастин ---");
+            Console.WriteLine("1 — пошук за кодом категорії");
+            Console.WriteLine("2 — пошук за частиною найменування або артикулу");
+            int mode = ReadInt("Оберіть режим пошуку (1 - 2): ", 1, 2);
+
+            int foundCount = 0;
+
+            if (mode == 1)
+            {
+                int targetCat = ReadInt("Введіть код категорії (1 - 5): ", 1, 5);
+                Console.WriteLine();
+                PrintPartHeader();
+                for (int i = 0; i < count; i++)
+                {
+                    if (categoryIds[i] == targetCat)
+                    {
+                        PrintPartRow(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, i);
+                        foundCount++;
+                    }
+                }
+            }
+            else
+            {
+                string query = ReadText("Введіть текст для пошуку: ", 1).ToLower();
+                Console.WriteLine();
+                PrintPartHeader();
+                for (int i = 0; i < count; i++)
+                {
+                    if (names[i].ToLower().Contains(query) || articles[i].ToLower().Contains(query))
+                    {
+                        PrintPartRow(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, i);
+                        foundCount++;
+                    }
+                }
+            }
+
+            if (foundCount == 0)
+            {
+                Console.WriteLine("За вашим запитом записів не знайдено.");
+            }
+            else
+            {
+                Console.WriteLine("\nЗнайдено записів: {0}.", foundCount);
+            }
         }
 
         static void SeedTestData(
