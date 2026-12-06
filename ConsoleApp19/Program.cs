@@ -8,9 +8,19 @@ namespace SparePartsWarehouse
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
+
             const int Capacity = 100;
-            double[] partPrices = new double[Capacity];
+            int[] ids = new int[Capacity];
+            string[] articles = new string[Capacity];
+            string[] names = new string[Capacity];
+            int[] categoryIds = new int[Capacity];
+            int[] quantities = new int[Capacity];
+            string[] minStocks = new string[Capacity];
+            double[] prices = new double[Capacity];
+            string[] shelves = new string[Capacity];
+
             int count = 0;
+            int nextId = 1;
             bool running = true;
 
             while (running)
@@ -22,46 +32,28 @@ namespace SparePartsWarehouse
                 switch (choice)
                 {
                     case "1":
+                    case "2":
+                    case "3":
+                    case "4":
+                    case "5":
+                    case "6":
+                    case "7":
+                    case "8":
+                    case "9":
+                    case "10":
+                        Console.WriteLine("Поки не зроблено.");
+                        Pause();
+                        break;
+                    case "11":
                         ShowAbout();
                         Pause();
                         break;
-                    case "2":
+                    case "12":
                         RunCostTabulation();
                         Pause();
                         break;
-                    case "3":
+                    case "13":
                         RunSupplyReport();
-                        Pause();
-                        break;
-                    case "4":
-                        double newPrice = ReadDouble("Введіть ціну запчастини (грн, 0,01 - 100000): ", 0.01, 100000.0);
-                        AddPrice(partPrices, ref count, newPrice, Capacity);
-                        Console.WriteLine("Поточна кількість записів у Main: {0}", count);
-                        Pause();
-                        break;
-                    case "5":
-                        PrintPrices(partPrices, count);
-                        Pause();
-                        break;
-                    case "6":
-                        ShowStatisticsReport(partPrices, count);
-                        Pause();
-                        break;
-                    case "7":
-                        if (count == 0)
-                        {
-                            Console.WriteLine("Список цін порожній. Нічого видаляти.");
-                        }
-                        else
-                        {
-                            PrintPrices(partPrices, count);
-                            int removeNum = ReadInt(string.Format("Введіть номер запису для видалення (1 - {0}): ", count), 1, count);
-                            RemoveAt(partPrices, ref count, removeNum - 1);
-                        }
-                        Pause();
-                        break;
-                    case "8":
-                        RunReferenceExperiment();
                         Pause();
                         break;
                     case "0":
@@ -79,15 +71,20 @@ namespace SparePartsWarehouse
         static void ShowMenu()
         {
             Console.WriteLine("=== Склад запчастин ===");
-            Console.WriteLine("1 — про програму");
-            Console.WriteLine("2 — таблиця вартості партії деталей");
-            Console.WriteLine("3 — надходження деталей за категоріями та днями");
-            Console.WriteLine("4 — додати ціну деталі");
-            Console.WriteLine("5 — показати всі ціни деталей");
-            Console.WriteLine("6 — статистика цін (сума, середня, максимальна)");
-            Console.WriteLine("7 — видалити ціну за номером");
-            Console.WriteLine("8 — дослід: передавання за значенням і за посиланням");
-            Console.WriteLine("0 — вихід");
+            Console.WriteLine("1  — показати всі записи");
+            Console.WriteLine("2  — додати запис");
+            Console.WriteLine("3  — знайти за умовою");
+            Console.WriteLine("4  — змінити запис");
+            Console.WriteLine("5  — видалити запис");
+            Console.WriteLine("6  — зведена таблиця");
+            Console.WriteLine("7  — зберегти у файл");
+            Console.WriteLine("8  — завантажити з файлу");
+            Console.WriteLine("9  — експорт у CSV");
+            Console.WriteLine("10 — заповнити тестовими даними");
+            Console.WriteLine("11 — про програму");
+            Console.WriteLine("12 — таблиця вартості партії деталей");
+            Console.WriteLine("13 — надходження деталей за категоріями та днями");
+            Console.WriteLine("0  — вихід");
             Console.Write("Ваш вибір: ");
         }
 
@@ -114,25 +111,18 @@ namespace SparePartsWarehouse
             Console.WriteLine("Підсумкова величина: позиції, яких менше за мінімальний залишок");
         }
 
-        static double ReadDouble(string prompt, double min, double max)
+        static string ReadText(string prompt, int minLength)
         {
             while (true)
             {
                 Console.Write(prompt);
-                double value;
-                if (!double.TryParse(Console.ReadLine(), out value))
+                string input = Console.ReadLine();
+                if (input != null && input.Trim().Length >= minLength)
                 {
-                    Console.WriteLine("Помилка: введіть коректне дійсне число.");
-                    continue;
+                    return input.Trim();
                 }
 
-                if (value < min || value > max)
-                {
-                    Console.WriteLine("Помилка: число має бути в межах від {0} до {1}.", min, max);
-                    continue;
-                }
-
-                return value;
+                Console.WriteLine("Помилка: рядок не може бути порожнім (мін. символів: {0}).", minLength);
             }
         }
 
@@ -142,146 +132,28 @@ namespace SparePartsWarehouse
             {
                 Console.Write(prompt);
                 int value;
-                if (!int.TryParse(Console.ReadLine(), out value))
+                if (int.TryParse(Console.ReadLine(), out value) && value >= min && value <= max)
                 {
-                    Console.WriteLine("Помилка: введіть коректне ціле число.");
-                    continue;
+                    return value;
                 }
 
-                if (value < min || value > max)
+                Console.WriteLine("Помилка: введіть ціле число від {0} до {1}.", min, max);
+            }
+        }
+
+        static double ReadDouble(string prompt, double min, double max)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                double value;
+                if (double.TryParse(Console.ReadLine(), out value) && value >= min && value <= max)
                 {
-                    Console.WriteLine("Помилка: число має бути в межах від {0} до {1}.", min, max);
-                    continue;
+                    return value;
                 }
 
-                return value;
+                Console.WriteLine("Помилка: введіть число від {0} до {1}.", min, max);
             }
-        }
-
-        static void AddPrice(double[] prices, ref int count, double newPrice, int capacity)
-        {
-            if (count >= capacity)
-            {
-                Console.WriteLine("Сховище заповнене. Більше не можна додати записів.");
-                return;
-            }
-
-            prices[count] = newPrice;
-            count++;
-            Console.WriteLine("Ціну успішно додано.");
-        }
-
-        static void PrintPrices(double[] prices, int count)
-        {
-            if (count == 0)
-            {
-                Console.WriteLine("Список цін деталей порожній.");
-                return;
-            }
-
-            Console.WriteLine("{0,5} | {1,15}", "№", "Ціна (грн)");
-            Console.WriteLine(new string('-', 23));
-            for (int i = 0; i < count; i++)
-            {
-                Console.WriteLine("{0,5} | {1,15:F2}", i + 1, prices[i]);
-            }
-        }
-
-        static void CalculateStatistics(double[] prices, int count, out double sum, out double average)
-        {
-            sum = 0;
-            for (int i = 0; i < count; i++)
-            {
-                sum += prices[i];
-            }
-            average = count > 0 ? sum / count : 0;
-        }
-
-        static void FindMaxPrice(double[] prices, int count, out double maxPrice, out int maxNumber)
-        {
-            if (count == 0)
-            {
-                maxPrice = 0;
-                maxNumber = 0;
-                return;
-            }
-
-            maxPrice = prices[0];
-            maxNumber = 1;
-            for (int i = 1; i < count; i++)
-            {
-                if (prices[i] > maxPrice)
-                {
-                    maxPrice = prices[i];
-                    maxNumber = i + 1;
-                }
-            }
-        }
-
-        static void ShowStatisticsReport(double[] prices, int count)
-        {
-            if (count == 0)
-            {
-                Console.WriteLine("Немає даних для розрахунку статистики.");
-                return;
-            }
-
-            double sum;
-            double average;
-            CalculateStatistics(prices, count, out sum, out average);
-
-            double maxPrice;
-            int maxNumber;
-            FindMaxPrice(prices, count, out maxPrice, out maxNumber);
-
-            Console.WriteLine("Кількість деталей у списку: {0}", count);
-            Console.WriteLine("Загальна сума цін: {0:F2} грн", sum);
-            Console.WriteLine("Середня ціна деталі: {0:F2} грн", average);
-            Console.WriteLine("Найдорожча деталь: № {0} — {1:F2} грн", maxNumber, maxPrice);
-        }
-
-        static void RemoveAt(double[] prices, ref int count, int index)
-        {
-            if (index < 0 || index >= count)
-            {
-                Console.WriteLine("Помилка: некоректний номер запису.");
-                return;
-            }
-
-            for (int i = index; i < count - 1; i++)
-            {
-                prices[i] = prices[i + 1];
-            }
-            count--;
-            Console.WriteLine("Запис № {0} успішно видалено.", index + 1);
-        }
-
-        static void TryModifyValue(int number)
-        {
-            number = number + 500;
-        }
-
-        static void ModifyArrayElement(double[] array)
-        {
-            if (array.Length > 0)
-            {
-                array[0] = array[0] + 500;
-            }
-        }
-
-        static void RunReferenceExperiment()
-        {
-            Console.WriteLine("--- Дослід: значимий тип (int) та посилальний тип (double[]) ---");
-
-            int partCount = 10;
-            Console.WriteLine("До виклику TryModifyValue(partCount): partCount = {0}", partCount);
-            TryModifyValue(partCount);
-            Console.WriteLine("Після виклику TryModifyValue(partCount): partCount = {0} (не змінилося)\n", partCount);
-
-            double[] testPrices = { 120.0, 250.0, 380.0 };
-            Console.WriteLine("До виклику ModifyArrayElement(testPrices): testPrices[0] = {0:F2}", testPrices[0]);
-            ModifyArrayElement(testPrices);
-            Console.WriteLine("Після виклику ModifyArrayElement(testPrices): testPrices[0] = {0:F2} (змінилося)", testPrices[0]);
         }
 
         static double CalculateBatchCost(double weight, double pricePerKg)
