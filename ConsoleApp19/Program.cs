@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Text;
 
 namespace SparePartsWarehouse
 {
@@ -13,8 +14,8 @@ namespace SparePartsWarehouse
 
         static void Main(string[] args)
         {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            Console.InputEncoding = System.Text.Encoding.UTF8;
+            Console.OutputEncoding = Encoding.UTF8;
+            Console.InputEncoding = Encoding.UTF8;
 
             const int Capacity = 100;
             int[] ids = new int[Capacity];
@@ -47,9 +48,10 @@ namespace SparePartsWarehouse
                 Console.WriteLine("9 — Завантажити з файлу");
                 Console.WriteLine("10 — Заповнити тестовими даними");
                 Console.WriteLine("11 — Довідник категорій");
+                Console.WriteLine("12 — Дослід кодів символів (Unicode / UTF-8)");
                 Console.WriteLine("0 — Вихід");
 
-                int choice = ReadInt("Оберіть пункт меню: ", 0, 11);
+                int choice = ReadInt("Оберіть пункт меню: ", 0, 12);
                 Console.WriteLine();
 
                 switch (choice)
@@ -83,12 +85,60 @@ namespace SparePartsWarehouse
                     case 11:
                         ManageCategories();
                         break;
+                    case 12:
+                        InspectTextEncoding();
+                        break;
                     case 0:
                         isRunning = false;
                         Console.WriteLine("Роботу завершено.");
                         break;
                 }
             }
+        }
+
+        static void InspectTextEncoding()
+        {
+            Console.Write("Введіть рядок для дослідження кодів символів: ");
+            string text = Console.ReadLine();
+            if (text == null || text.Length == 0)
+            {
+                Console.WriteLine("Рядок порожній.");
+                return;
+            }
+
+            Console.WriteLine();
+            Console.WriteLine("{0,4} | {1,-8} | {2,10} | {3,-10} | {4,11}", "Поз.", "Символ", "Код (dec)", "Код (hex)", "Байтів UTF-8");
+            Console.WriteLine(new string('-', 56));
+
+            int index = 0;
+            int step = 1;
+            while (index < text.Length)
+            {
+                string unit;
+                int codePoint;
+                if (char.IsHighSurrogate(text[index]) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]))
+                {
+                    unit = text.Substring(index, 2);
+                    codePoint = char.ConvertToUtf32(text[index], text[index + 1]);
+                    index += 2;
+                }
+                else
+                {
+                    unit = text[index].ToString();
+                    codePoint = (int)text[index];
+                    index += 1;
+                }
+
+                int byteCount = Encoding.UTF8.GetByteCount(unit);
+                string displayChar = unit == " " ? "[пробіл]" : unit;
+                Console.WriteLine("{0,4} | {1,-8} | {2,10} | U+{3,-8:X4} | {4,11}", step, displayChar, codePoint, codePoint, byteCount);
+                step++;
+            }
+
+            int totalChars = text.Length;
+            int totalBytes = Encoding.UTF8.GetByteCount(text);
+            Console.WriteLine(new string('-', 56));
+            Console.WriteLine("Підсумок: довжина у символах (Length) = {0}, обсяг у UTF-8 = {1} байт(ів).", totalChars, totalBytes);
         }
 
         static string Normalize(string input)
