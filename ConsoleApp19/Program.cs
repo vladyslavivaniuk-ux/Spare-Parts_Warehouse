@@ -12,7 +12,7 @@ namespace SparePartsWarehouse
         static int catCount = 0;
         static int nextCatId = 1;
 
-        const int UserCapacity = 50;
+        const int UserCapacity = 30;
         static int[] userIds = new int[UserCapacity];
         static string[] logins = new string[UserCapacity];
         static int[] hashes = new int[UserCapacity];
@@ -21,6 +21,7 @@ namespace SparePartsWarehouse
         static bool[] userActive = new bool[UserCapacity];
         static int userCount = 0;
         static int nextUserId = 1;
+        static int currentUserIndex = -1;
 
         static void Main(string[] args)
         {
@@ -41,7 +42,13 @@ namespace SparePartsWarehouse
             int nextId = 1;
 
             InitDefaultCategories();
-            InitDefaultAdmin();
+            EnsureDefaultAdmin();
+
+            if (!RunAuthScreen())
+            {
+                Console.WriteLine("Роботу завершено.");
+                return;
+            }
 
             bool isRunning = true;
             while (isRunning)
@@ -59,10 +66,11 @@ namespace SparePartsWarehouse
                 Console.WriteLine("9 — Завантажити з файлу");
                 Console.WriteLine("10 — Заповнити тестовими даними");
                 Console.WriteLine("11 — Довідник категорій");
-                Console.WriteLine("12 — Дослід кодів символів (Unicode / UTF-8)");
-                Console.WriteLine("0 — Вихід");
+                Console.WriteLine("12 — Дослід із кодами символів та UTF-8");
+                Console.WriteLine("13 — Вийти з облікового запису");
+                Console.WriteLine("0 — Вихід із програми");
 
-                int choice = ReadInt("Оберіть пункт меню: ", 0, 12);
+                int choice = ReadInt("Оберіть пункт меню: ", 0, 13);
                 Console.WriteLine();
 
                 switch (choice)
@@ -97,7 +105,15 @@ namespace SparePartsWarehouse
                         ManageCategories();
                         break;
                     case 12:
-                        InspectTextEncoding();
+                        ExploreCharacterCodes();
+                        break;
+                    case 13:
+                        Console.WriteLine("Ви вийшли з облікового запису {0}.", logins[currentUserIndex]);
+                        if (!RunAuthScreen())
+                        {
+                            isRunning = false;
+                            Console.WriteLine("Роботу завершено.");
+                        }
                         break;
                     case 0:
                         isRunning = false;
@@ -115,6 +131,23 @@ namespace SparePartsWarehouse
                 hash = hash * 31 + (int)password[i];
             }
             return hash;
+        }
+
+        static void EnsureDefaultAdmin()
+        {
+            if (userCount > 0)
+            {
+                return;
+            }
+
+            userIds[userCount] = nextUserId;
+            logins[userCount] = "admin";
+            hashes[userCount] = PasswordHash("admin123");
+            fullNames[userCount] = "Головний адміністратор";
+            roles[userCount] = "адміністратор";
+            userActive[userCount] = true;
+            userCount++;
+            nextUserId++;
         }
 
         static string ReadPassword(string prompt)
@@ -146,64 +179,146 @@ namespace SparePartsWarehouse
             }
         }
 
-        static void InitDefaultAdmin()
+        static bool Register()
         {
-            if (userCount == 0)
+            if (userCount >= UserCapacity)
             {
-                userIds[userCount] = nextUserId;
-                logins[userCount] = "admin";
-                hashes[userCount] = PasswordHash("admin123");
-                fullNames[userCount] = "Головний Адміністратор";
-                roles[userCount] = "адміністратор";
-                userActive[userCount] = true;
-                userCount++;
-                nextUserId++;
+                Console.WriteLine("Більше користувачів додати не можна.");
+                return false;
             }
+
+            Console.WriteLine("--- Реєстрація нового користувача ---");
+            string login = ReadCodeOrShelf("Логін (3 - 20 символів, латиниця/цифри/дефіс): ", 3, 20).ToLower();
+            for (int i = 0; i < userCount; i++)
+            {
+                if (logins[i].Equals(login, StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine("Такий логін уже зайнятий.");
+                    return false;
+                }
+            }
+
+            string password = ReadPassword("Пароль (мін. 4 символи): ");
+            if (password.Length < 4)
+            {
+                Console.WriteLine("Пароль закороткий.");
+                return false;
+            }
+
+            string fullName = ReadValidatedName("Прізвище та ім'я: ", true, 2, 40);
+
+            userIds[userCount] = nextUserId;
+            logins[userCount] = login;
+            hashes[userCount] = PasswordHash(password);
+            fullNames[userCount] = fullName;
+            roles[userCount] = "користувач";
+            userActive[userCount] = true;
+            userCount++;
+            nextUserId++;
+
+            Console.WriteLine("Користувача «{0}» створено. Тепер увійдіть у систему.", login);
+            return true;
         }
 
-        static void InspectTextEncoding()
+        static int Login()
         {
-            Console.Write("Введіть рядок для дослідження кодів символів: ");
-            string text = Console.ReadLine();
-            if (text == null || text.Length == 0)
+            Console.WriteLine("--- Вхід у систему ---");
+            string login = ReadText("Логін: ", 1, 20);
+            string password = ReadPassword("Пароль: ");
+            int hash = PasswordHash(password);
+
+            for (int i = 0; i < userCount; i++)
             {
-                Console.WriteLine("Рядок порожній.");
-                return;
+                if (logins[i].Equals(login, StringComparison.OrdinalIgnoreCase)
+                    && hashes[i] == hash
+                    && userActive[i])
+                {
+                    return i;
+                }
             }
 
-            Console.WriteLine();
-            Console.WriteLine("{0,4} | {1,-8} | {2,10} | {3,-10} | {4,11}", "Поз.", "Символ", "Код (dec)", "Код (hex)", "Байтів UTF-8");
-            Console.WriteLine(new string('-', 56));
+            Console.WriteLine("Неправильний логін або пароль.");
+            return -1;
+        }
 
-            int index = 0;
-            int step = 1;
-            while (index < text.Length)
+        static bool RunAuthScreen()
+        {
+            currentUserIndex = -1;
+            while (currentUserIndex == -1)
             {
-                string unit;
-                int codePoint;
-                if (char.IsHighSurrogate(text[index]) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]))
+                Console.WriteLine();
+                Console.WriteLine("=== АВТОРИЗАЦІЯ: СКЛАД ЗАПЧАСТИН ===");
+                Console.WriteLine("1 — Увійти");
+                Console.WriteLine("2 — Зареєструватися");
+                Console.WriteLine("0 — Вихід із програми");
+
+                int action = ReadInt("Оберіть дію (0 - 2): ", 0, 2);
+                Console.WriteLine();
+
+                if (action == 1)
                 {
-                    unit = text.Substring(index, 2);
-                    codePoint = char.ConvertToUtf32(text[index], text[index + 1]);
-                    index += 2;
+                    int idx = Login();
+                    if (idx >= 0)
+                    {
+                        currentUserIndex = idx;
+                        Console.WriteLine("Вітаємо, {0} ({1})!", fullNames[idx], roles[idx]);
+                        return true;
+                    }
+                }
+                else if (action == 2)
+                {
+                    Register();
                 }
                 else
                 {
-                    unit = text[index].ToString();
-                    codePoint = (int)text[index];
-                    index += 1;
+                    return false;
                 }
+            }
+            return true;
+        }
 
-                int byteCount = Encoding.UTF8.GetByteCount(unit);
-                string displayChar = unit == " " ? "[пробіл]" : unit;
-                Console.WriteLine("{0,4} | {1,-8} | {2,10} | U+{3,-8:X4} | {4,11}", step, displayChar, codePoint, codePoint, byteCount);
-                step++;
+        static void ExploreCharacterCodes()
+        {
+            Console.WriteLine("--- Дослід із кодами символів та UTF-8 ---");
+            Console.Write("Введіть рядок для аналізу: ");
+            string text = Console.ReadLine();
+            if (text == null)
+            {
+                text = "";
             }
 
-            int totalChars = text.Length;
             int totalBytes = Encoding.UTF8.GetByteCount(text);
-            Console.WriteLine(new string('-', 56));
-            Console.WriteLine("Підсумок: довжина у символах (Length) = {0}, обсяг у UTF-8 = {1} байт(ів).", totalChars, totalBytes);
+
+            Console.WriteLine();
+            Console.WriteLine("{0,4} | {1,-8} | {2,10} | {3,12}", "Поз.", "Символ", "Код (Dec)", "Байтів UTF-8");
+            Console.WriteLine(new string('-', 44));
+
+            int i = 0;
+            while (i < text.Length)
+            {
+                string piece;
+                int codePoint;
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                {
+                    piece = text.Substring(i, 2);
+                    codePoint = char.ConvertToUtf32(text[i], text[i + 1]);
+                    i += 2;
+                }
+                else
+                {
+                    piece = text.Substring(i, 1);
+                    codePoint = (int)text[i];
+                    i++;
+                }
+
+                int bytes = Encoding.UTF8.GetByteCount(piece);
+                string displaySymbol = piece == " " ? "[пробіл]" : piece;
+                Console.WriteLine("{0,4} | {1,-8} | {2,10} | {3,12}", i, displaySymbol, codePoint, bytes);
+            }
+
+            Console.WriteLine(new string('-', 44));
+            Console.WriteLine("Кількість символів (Length): {0}", text.Length);
+            Console.WriteLine("Розмір у байтах (UTF-8): {0}", totalBytes);
         }
 
         static string Normalize(string input)
@@ -914,4 +1029,26 @@ namespace SparePartsWarehouse
                 return;
             }
 
-            for (
+            for (int i = index; i < count - 1; i++)
+            {
+                ids[i] = ids[i + 1];
+                articles[i] = articles[i + 1];
+                names[i] = names[i + 1];
+                categoryIds[i] = categoryIds[i + 1];
+                quantities[i] = quantities[i + 1];
+                minStocks[i] = minStocks[i + 1];
+                prices[i] = prices[i + 1];
+                shelves[i] = shelves[i + 1];
+            }
+
+            count--;
+            Console.WriteLine("Запис №{0} видалено.", targetId);
+        }
+
+        static void SeedTestData(
+            int[] ids, string[] articles, string[] names, int[] categoryIds,
+            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
+            ref int count, ref int nextId, int capacity)
+        {
+            string[] demoArticles = { "FLT-102", "BRK-405", "SPK-019", "BLT-880", "OIL-530", "SHK-214" };
+            string[] demoNames = { "Фільтр масля
