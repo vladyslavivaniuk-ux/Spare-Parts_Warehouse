@@ -606,12 +606,21 @@ namespace SparePartsWarehouse
             }
             else
             {
-                string query = ReadText("Введіть текст для пошуку: ", 1, 60).ToLower();
+                Console.Write("Введіть текст для пошуку: ");
+                string query = Normalize(Console.ReadLine());
+                if (query.Length == 0)
+                {
+                    Console.WriteLine("Пошуковий запит порожній. Нічого шукати.");
+                    return;
+                }
+
                 Console.WriteLine();
                 PrintPartHeader();
                 for (int i = 0; i < count; i++)
                 {
-                    if (names[i].ToLower().Contains(query) || articles[i].ToLower().Contains(query))
+                    bool matchName = names[i].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool matchArticle = articles[i].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (matchName || matchArticle)
                     {
                         PrintPartRow(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, i);
                         foundCount++;
