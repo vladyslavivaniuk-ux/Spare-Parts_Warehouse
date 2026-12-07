@@ -571,6 +571,19 @@ namespace SparePartsWarehouse
             return -1;
         }
 
+        static bool MatchesText(string source, string query, bool startsWithOnly)
+        {
+            if (source == null)
+            {
+                return false;
+            }
+            if (startsWithOnly)
+            {
+                return source.StartsWith(query, StringComparison.OrdinalIgnoreCase);
+            }
+            return source.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         static void SearchParts(
             int[] ids, string[] articles, string[] names, int[] categoryIds,
             int[] quantities, string[] minStocks, double[] prices, string[] shelves,
@@ -583,9 +596,9 @@ namespace SparePartsWarehouse
             }
 
             Console.WriteLine("--- Пошук запчастин ---");
-            Console.WriteLine("1 — пошук за категорією");
-            Console.WriteLine("2 — пошук за частиною найменування або артикулу");
-            int mode = ReadInt("Оберіть режим пошуку (1 - 2): ", 1, 2);
+            Console.WriteLine("1 — пошук за кодом категорії");
+            Console.WriteLine("2 — текстовий пошук по всіх полях (артикул, найменування, категорія, полиця)");
+            int mode = ReadInt("Оберіть тип пошуку (1 - 2): ", 1, 2);
 
             int foundCount = 0;
 
@@ -606,7 +619,13 @@ namespace SparePartsWarehouse
             }
             else
             {
-                Console.Write("Введіть текст для пошуку: ");
+                Console.WriteLine("Режим зіставлення:");
+                Console.WriteLine("1 — шукати будь-де в рядку");
+                Console.WriteLine("2 — шукати тільки з початку значення");
+                int matchMode = ReadInt("Оберіть режим (1 - 2): ", 1, 2);
+                bool startsWithOnly = matchMode == 2;
+
+                Console.Write("Введіть пошуковий запит: ");
                 string query = Normalize(Console.ReadLine());
                 if (query.Length == 0)
                 {
@@ -615,14 +634,47 @@ namespace SparePartsWarehouse
                 }
 
                 Console.WriteLine();
-                PrintPartHeader();
+                Console.WriteLine(
+                    "{0,4} | {1} | {2} | {3} | {4,9} | {5,10} | {6,11} | {7} | {8}",
+                    "№", Fit("Артикул", 10), Fit("Найменування", 22), Fit("Категорія", 18),
+                    "Кількість", "Мін. зал.", "Ціна (грн)", Fit("Полиця", 7), "Збіг у полях");
+                Console.WriteLine(new string('-', 145));
+
                 for (int i = 0; i < count; i++)
                 {
-                    bool matchName = names[i].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
-                    bool matchArticle = articles[i].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
-                    if (matchName || matchArticle)
+                    string catName = CategoryName(categoryIds[i]);
+                    string matchedFields = "";
+
+                    if (MatchesText(articles[i], query, startsWithOnly))
                     {
-                        PrintPartRow(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, i);
+                        matchedFields = AppendFieldLabel(matchedFields, "Артикул");
+                    }
+                    if (MatchesText(names[i], query, startsWithOnly))
+                    {
+                        matchedFields = AppendFieldLabel(matchedFields, "Найменування");
+                    }
+                    if (MatchesText(catName, query, startsWithOnly))
+                    {
+                        matchedFields = AppendFieldLabel(matchedFields, "Категорія");
+                    }
+                    if (MatchesText(shelves[i], query, startsWithOnly))
+                    {
+                        matchedFields = AppendFieldLabel(matchedFields, "Полиця");
+                    }
+
+                    if (matchedFields.Length > 0)
+                    {
+                        Console.WriteLine(
+                            "{0,4} | {1} | {2} | {3} | {4,9} | {5,10} | {6,11:F2} | {7} | {8}",
+                            ids[i],
+                            Fit(articles[i], 10),
+                            Fit(names[i], 22),
+                            Fit(catName, 18),
+                            quantities[i],
+                            minStocks[i],
+                            prices[i],
+                            Fit(shelves[i], 7),
+                            matchedFields);
                         foundCount++;
                     }
                 }
@@ -636,6 +688,15 @@ namespace SparePartsWarehouse
             {
                 Console.WriteLine("\nЗнайдено записів: {0}.", foundCount);
             }
+        }
+
+        static string AppendFieldLabel(string current, string fieldName)
+        {
+            if (current.Length == 0)
+            {
+                return fieldName;
+            }
+            return current + ", " + fieldName;
         }
 
         static void UpdatePart(
