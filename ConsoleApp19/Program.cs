@@ -47,6 +47,7 @@ namespace SparePartsWarehouse
 
             InitDefaultCategories();
             EnsureDefaultAdmin();
+            LoadRecords(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, Capacity);
 
             if (!RunAuthScreen())
             {
@@ -102,7 +103,6 @@ namespace SparePartsWarehouse
                         ShowPivotReport(categoryIds, quantities, shelves, count);
                         break;
                     case 7:
-                    case 9:
                         if (RequireAdmin())
                         {
                             Console.WriteLine("Поки не зроблено.");
@@ -110,6 +110,12 @@ namespace SparePartsWarehouse
                         break;
                     case 8:
                         SaveRecords(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
+                        break;
+                    case 9:
+                        if (RequireAdmin())
+                        {
+                            LoadRecords(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, Capacity);
+                        }
                         break;
                     case 10:
                         SeedTestData(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, Capacity);
@@ -176,6 +182,88 @@ namespace SparePartsWarehouse
             catch (IOException e)
             {
                 Console.WriteLine("Не вдалося зберегти записи: {0}", e.Message);
+            }
+        }
+
+        static void LoadRecords(
+            int[] ids, string[] articles, string[] names, int[] categoryIds,
+            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
+            ref int count, ref int nextId, int capacity)
+        {
+            string path = PathTo("records.txt");
+            if (!File.Exists(path))
+            {
+                Console.WriteLine("Файл записів records.txt не знайдено, починаємо з порожнього сховища.");
+                return;
+            }
+
+            try
+            {
+                string[] lines = File.ReadAllLines(path, Encoding.UTF8);
+                count = 0;
+                int maxId = 0;
+
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (lines[i].Trim().Length == 0)
+                    {
+                        continue;
+                    }
+                    if (count == capacity)
+                    {
+                        Console.WriteLine("Досягнуто межі сховища ({0}), решту рядків пропущено.", capacity);
+                        break;
+                    }
+
+                    string[] parts = lines[i].Split(';');
+                    if (parts.Length != 8)
+                    {
+                        continue;
+                    }
+
+                    int id;
+                    int catId;
+                    int qty;
+                    int minStock;
+                    double price;
+
+                    if (!int.TryParse(parts[0].Trim(), out id)) continue;
+                    if (!int.TryParse(parts[3].Trim(), out catId)) continue;
+                    if (!int.TryParse(parts[4].Trim(), out qty)) continue;
+                    if (!int.TryParse(parts[5].Trim(), out minStock)) continue;
+                    if (!double.TryParse(parts[6].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out price)) continue;
+
+                    string article = Normalize(parts[1]);
+                    string name = Normalize(parts[2]);
+                    string shelf = Normalize(parts[7]);
+
+                    if (article.Length == 0 || name.Length == 0 || shelf.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    ids[count] = id;
+                    articles[count] = article;
+                    names[count] = name;
+                    categoryIds[count] = catId;
+                    quantities[count] = qty;
+                    minStocks[count] = minStock.ToString();
+                    prices[count] = price;
+                    shelves[count] = shelf;
+
+                    count++;
+                    if (id > maxId)
+                    {
+                        maxId = id;
+                    }
+                }
+
+                nextId = maxId + 1;
+                Console.WriteLine("Завантажено записів із файлу: {0}.", count);
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine("Не вдалося прочитати records.txt: {0}", e.Message);
             }
         }
 
