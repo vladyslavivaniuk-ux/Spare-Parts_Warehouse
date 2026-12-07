@@ -3,1535 +3,701 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace SparePartsWarehouse
+namespace WarehouseApp
 {
-    class Program
+    internal class Program
     {
-        const int CatCapacity = 20;
-        static int[] catIds = new int[CatCapacity];
-        static string[] catNames = new string[CatCapacity];
-        static bool[] catActive = new bool[CatCapacity];
-        static int catCount = 0;
-        static int nextCatId = 1;
+        const int MaxRecords = 100;
+        const int MaxCategories = 20;
+        const int MaxUsers = 50;
 
-        const int UserCapacity = 30;
-        static int[] userIds = new int[UserCapacity];
-        static string[] logins = new string[UserCapacity];
-        static int[] hashes = new int[UserCapacity];
-        static string[] fullNames = new string[UserCapacity];
-        static string[] roles = new string[UserCapacity];
-        static bool[] userActive = new bool[UserCapacity];
+        static string[] partNames = new string[MaxRecords];
+        static string[] partCodes = new string[MaxRecords];
+        static int[] partCategoryIds = new int[MaxRecords];
+        static int[] partQuantities = new int[MaxRecords];
+        static decimal[] partPrices = new decimal[MaxRecords];
+        static string[] partShelves = new string[MaxRecords];
+        static int recordCount = 0;
+
+        static int[] categoryIds = new int[MaxCategories];
+        static string[] categoryNames = new string[MaxCategories];
+        static int categoryCount = 0;
+
+        static string[] userLogins = new string[MaxUsers];
+        static string[] userPasswords = new string[MaxUsers];
+        static string[] userFullNames = new string[MaxUsers];
+        static string[] userRoles = new string[MaxUsers];
         static int userCount = 0;
-        static int nextUserId = 1;
+
         static int currentUserIndex = -1;
+        static bool hasUnsavedChanges = false;
+
+        static string DataFolder => AppDomain.CurrentDomain.BaseDirectory;
+        static string RecordsFilePath => PathTo("records.txt");
+        static string CategoriesFilePath => PathTo("categories.txt");
+        static string UsersFilePath => PathTo("users.txt");
+
+        static string PathTo(string fileName)
+        {
+            return Path.Combine(DataFolder, fileName);
+        }
 
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
             Console.InputEncoding = Encoding.UTF8;
 
-            const int Capacity = 100;
-            int[] ids = new int[Capacity];
-            string[] articles = new string[Capacity];
-            string[] names = new string[Capacity];
-            int[] categoryIds = new int[Capacity];
-            int[] quantities = new int[Capacity];
-            string[] minStocks = new string[Capacity];
-            double[] prices = new double[Capacity];
-            string[] shelves = new string[Capacity];
+            InitDefaultCategories();
+            InitDefaultUsers();
 
-            int count = 0;
-            int nextId = 1;
+            LoadCategoriesFromFile(true);
+            LoadUsersFromFile(true);
+            LoadRecordsFromFile(true);
 
-            Console.WriteLine("Папка файлів даних: {0}", PathTo(""));
+            Console.WriteLine("Папка файлів даних: " + DataFolder);
 
-            LoadAllData(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, Capacity);
-
-            if (!RunAuthScreen())
-            {
-                Console.WriteLine("Роботу завершено.");
-                return;
-            }
-
-            bool isRunning = true;
-            while (isRunning)
-            {
-                Console.WriteLine();
-                Console.WriteLine("=== СКЛАД ЗАПЧАСТИН ({0} | {1}) ===", fullNames[currentUserIndex], roles[currentUserIndex]);
-                Console.WriteLine("1 — Показати всі записи");
-                Console.WriteLine("3 — Пошук запчастин");
-                Console.WriteLine("6 — Зведена таблиця (категорії / полиці)");
-                if (IsAdmin())
-                {
-                    Console.WriteLine("2 — Додати запис");
-                    Console.WriteLine("4 — Редагувати запис");
-                    Console.WriteLine("5 — Видалити запис");
-                    Console.WriteLine("7 — Сортування");
-                    Console.WriteLine("8 — Зберегти усі дані у файли");
-                    Console.WriteLine("9 — Завантажити усі дані з файлів");
-                    Console.WriteLine("10 — Заповнити тестовими даними");
-                    Console.WriteLine("11 — Довідник категорій");
-                }
-                Console.WriteLine("12 — Дослід із кодами символів та UTF-8");
-                Console.WriteLine("13 — Змінити пароль");
-                Console.WriteLine("14 — Вийти з облікового запису");
-                Console.WriteLine("0 — Вихід із програми");
-
-                int choice = ReadInt("Оберіть пункт меню: ", 0, 14);
-                Console.WriteLine();
-
-                switch (choice)
-                {
-                    case 1:
-                        PrintAllParts(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
-                        break;
-                    case 2:
-                        AddPart(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, Capacity);
-                        break;
-                    case 3:
-                        SearchParts(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
-                        break;
-                    case 4:
-                        UpdatePart(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
-                        break;
-                    case 5:
-                        DeletePart(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count);
-                        break;
-                    case 6:
-                        ShowPivotReport(categoryIds, quantities, shelves, count);
-                        break;
-                    case 7:
-                        if (RequireAdmin())
-                        {
-                            Console.WriteLine("Поки не зроблено.");
-                        }
-                        break;
-                    case 8:
-                        if (RequireAdmin())
-                        {
-                            SaveAllData(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
-                        }
-                        break;
-                    case 9:
-                        if (RequireAdmin())
-                        {
-                            string currentLogin = logins[currentUserIndex];
-                            LoadAllData(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, Capacity);
-                            RestoreCurrentUserIndex(currentLogin);
-                        }
-                        break;
-                    case 10:
-                        SeedTestData(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, Capacity);
-                        break;
-                    case 11:
-                        ManageCategories();
-                        break;
-                    case 12:
-                        ExploreCharacterCodes();
-                        break;
-                    case 13:
-                        ChangePassword();
-                        break;
-                    case 14:
-                        Console.WriteLine("Ви вийшли з облікового запису {0}.", logins[currentUserIndex]);
-                        if (!RunAuthScreen())
-                        {
-                            isRunning = false;
-                            Console.WriteLine("Роботу завершено.");
-                        }
-                        break;
-                    case 0:
-                        isRunning = false;
-                        Console.WriteLine("Роботу завершено.");
-                        break;
-                }
-            }
-        }
-
-        static string PathTo(string name)
-        {
-            return Path.Combine(AppContext.BaseDirectory, name);
-        }
-
-        static void RestoreCurrentUserIndex(string login)
-        {
-            for (int i = 0; i < userCount; i++)
-            {
-                if (logins[i].Equals(login, StringComparison.OrdinalIgnoreCase) && userActive[i])
-                {
-                    currentUserIndex = i;
-                    return;
-                }
-            }
-            if (userCount > 0)
-            {
-                currentUserIndex = 0;
-            }
-        }
-
-        static void SaveCategories()
-        {
-            string path = PathTo("categories.txt");
-            string[] lines = new string[catCount];
-            for (int i = 0; i < catCount; i++)
-            {
-                lines[i] = catIds[i] + ";" + catNames[i] + ";" + (catActive[i] ? "1" : "0");
-            }
-            File.WriteAllLines(path, lines, Encoding.UTF8);
-        }
-
-        static void LoadCategories()
-        {
-            string path = PathTo("categories.txt");
-            if (!File.Exists(path))
-            {
-                Console.WriteLine("Файл категорій categories.txt не знайдено, створено базовий довідник.");
-                catCount = 0;
-                nextCatId = 1;
-                InitDefaultCategories();
-                return;
-            }
-
-            string[] lines = File.ReadAllLines(path, Encoding.UTF8);
-            catCount = 0;
-            int maxId = 0;
-
-            for (int i = 0; i < lines.Length; i++)
-            {
-                if (lines[i].Trim().Length == 0)
-                {
-                    continue;
-                }
-                if (catCount == CatCapacity)
-                {
-                    break;
-                }
-
-                string[] parts = lines[i].Split(';');
-                if (parts.Length != 3)
-                {
-                    continue;
-                }
-
-                int id;
-                if (!int.TryParse(parts[0].Trim(), out id))
-                {
-                    continue;
-                }
-
-                string name = Normalize(parts[1]);
-                if (name.Length == 0)
-                {
-                    continue;
-                }
-
-                bool active = parts[2].Trim() == "1";
-                catIds[catCount] = id;
-                catNames[catCount] = name;
-                catActive[catCount] = active;
-                catCount++;
-
-                if (id > maxId)
-                {
-                    maxId = id;
-                }
-            }
-
-            nextCatId = maxId + 1;
-            Console.WriteLine("Завантажено категорій: {0}.", catCount);
-        }
-
-        static void SaveUsers()
-        {
-            string path = PathTo("users.txt");
-            string[] lines = new string[userCount];
-            for (int i = 0; i < userCount; i++)
-            {
-                lines[i] = userIds[i] + ";"
-                    + logins[i] + ";"
-                    + hashes[i] + ";"
-                    + fullNames[i] + ";"
-                    + roles[i] + ";"
-                    + (userActive[i] ? "1" : "0");
-            }
-            File.WriteAllLines(path, lines, Encoding.UTF8);
-        }
-
-        static void LoadUsers()
-        {
-            string path = PathTo("users.txt");
-            if (!File.Exists(path))
-            {
-                Console.WriteLine("Файл користувачів users.txt не знайдено, створено адміністратора за замовчуванням.");
-                userCount = 0;
-                nextUserId = 1;
-                EnsureDefaultAdmin();
-                return;
-            }
-
-            string[] lines = File.ReadAllLines(path, Encoding.UTF8);
-            userCount = 0;
-            int maxId = 0;
-
-            for (int i = 0; i < lines.Length; i++)
-            {
-                if (lines[i].Trim().Length == 0)
-                {
-                    continue;
-                }
-                if (userCount == UserCapacity)
-                {
-                    break;
-                }
-
-                string[] parts = lines[i].Split(';');
-                if (parts.Length != 6)
-                {
-                    continue;
-                }
-
-                int id;
-                int hash;
-                if (!int.TryParse(parts[0].Trim(), out id)) continue;
-                if (!int.TryParse(parts[2].Trim(), out hash)) continue;
-
-                string login = Normalize(parts[1]).ToLower();
-                string fullName = Normalize(parts[3]);
-                string role = Normalize(parts[4]);
-                if (login.Length == 0 || fullName.Length == 0 || role.Length == 0)
-                {
-                    continue;
-                }
-
-                bool active = parts[5].Trim() == "1";
-                userIds[userCount] = id;
-                logins[userCount] = login;
-                hashes[userCount] = hash;
-                fullNames[userCount] = fullName;
-                roles[userCount] = role;
-                userActive[userCount] = active;
-                userCount++;
-
-                if (id > maxId)
-                {
-                    maxId = id;
-                }
-            }
-
-            nextUserId = maxId + 1;
-            if (userCount == 0)
-            {
-                EnsureDefaultAdmin();
-            }
-            else
-            {
-                Console.WriteLine("Завантажено користувачів: {0}.", userCount);
-            }
-        }
-
-        static void SaveRecords(
-            int[] ids, string[] articles, string[] names, int[] categoryIds,
-            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
-            int count)
-        {
-            string path = PathTo("records.txt");
-            string[] lines = new string[count];
-            for (int i = 0; i < count; i++)
-            {
-                lines[i] = ids[i] + ";"
-                    + articles[i] + ";"
-                    + names[i] + ";"
-                    + categoryIds[i] + ";"
-                    + quantities[i] + ";"
-                    + minStocks[i] + ";"
-                    + prices[i].ToString(CultureInfo.InvariantCulture) + ";"
-                    + shelves[i];
-            }
-            File.WriteAllLines(path, lines, Encoding.UTF8);
-        }
-
-        static void LoadRecords(
-            int[] ids, string[] articles, string[] names, int[] categoryIds,
-            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
-            ref int count, ref int nextId, int capacity)
-        {
-            string path = PathTo("records.txt");
-            if (!File.Exists(path))
-            {
-                Console.WriteLine("Файл записів records.txt не знайдено, починаємо з порожнього сховища.");
-                count = 0;
-                nextId = 1;
-                return;
-            }
-
-            string[] lines = File.ReadAllLines(path, Encoding.UTF8);
-            count = 0;
-            int maxId = 0;
-
-            for (int i = 0; i < lines.Length; i++)
-            {
-                if (lines[i].Trim().Length == 0)
-                {
-                    continue;
-                }
-                if (count == capacity)
-                {
-                    Console.WriteLine("Досягнуто межі сховища ({0}), решту рядків пропущено.", capacity);
-                    break;
-                }
-
-                string[] parts = lines[i].Split(';');
-                if (parts.Length != 8)
-                {
-                    continue;
-                }
-
-                int id;
-                int catId;
-                int qty;
-                int minStock;
-                double price;
-
-                if (!int.TryParse(parts[0].Trim(), out id)) continue;
-                if (!int.TryParse(parts[3].Trim(), out catId)) continue;
-                if (!int.TryParse(parts[4].Trim(), out qty)) continue;
-                if (!int.TryParse(parts[5].Trim(), out minStock)) continue;
-                if (!double.TryParse(parts[6].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out price)) continue;
-
-                string article = Normalize(parts[1]);
-                string name = Normalize(parts[2]);
-                string shelf = Normalize(parts[7]);
-
-                if (article.Length == 0 || name.Length == 0 || shelf.Length == 0)
-                {
-                    continue;
-                }
-
-                ids[count] = id;
-                articles[count] = article;
-                names[count] = name;
-                categoryIds[count] = catId;
-                quantities[count] = qty;
-                minStocks[count] = minStock.ToString();
-                prices[count] = price;
-                shelves[count] = shelf;
-
-                count++;
-                if (id > maxId)
-                {
-                    maxId = id;
-                }
-            }
-
-            nextId = maxId + 1;
-            Console.WriteLine("Завантажено записів запчастин: {0}.", count);
-        }
-
-        static void SaveAllData(
-            int[] ids, string[] articles, string[] names, int[] categoryIds,
-            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
-            int count)
-        {
-            try
-            {
-                SaveCategories();
-                SaveUsers();
-                SaveRecords(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
-                Console.WriteLine(
-                    "Усі дані збережено (категорій: {0}, користувачів: {1}, запчастин: {2}).",
-                    catCount, userCount, count);
-            }
-            catch (IOException e)
-            {
-                Console.WriteLine("Помилка під час збереження файлів: {0}", e.Message);
-            }
-        }
-
-        static void LoadAllData(
-            int[] ids, string[] articles, string[] names, int[] categoryIds,
-            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
-            ref int count, ref int nextId, int capacity)
-        {
-            try
-            {
-                LoadCategories();
-                LoadUsers();
-                LoadRecords(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, capacity);
-            }
-            catch (IOException e)
-            {
-                Console.WriteLine("Помилка під час читання файлів: {0}", e.Message);
-            }
-        }
-
-        static int PasswordHash(string password)
-        {
-            int hash = 7;
-            for (int i = 0; i < password.Length; i++)
-            {
-                hash = hash * 31 + (int)password[i];
-            }
-            return hash;
-        }
-
-        static void EnsureDefaultAdmin()
-        {
-            if (userCount > 0)
-            {
-                return;
-            }
-
-            userIds[userCount] = nextUserId;
-            logins[userCount] = "admin";
-            hashes[userCount] = PasswordHash("admin123");
-            fullNames[userCount] = "Головний адміністратор";
-            roles[userCount] = "адміністратор";
-            userActive[userCount] = true;
-            userCount++;
-            nextUserId++;
-        }
-
-        static bool IsAdmin()
-        {
-            return currentUserIndex >= 0 && roles[currentUserIndex] == "адміністратор";
-        }
-
-        static bool RequireAdmin()
-        {
-            if (!IsAdmin())
-            {
-                Console.WriteLine("Відмовлено в доступі: ця дія доступна лише адміністратору.");
-                return false;
-            }
-            return true;
-        }
-
-        static string ReadPassword(string prompt)
-        {
-            Console.Write(prompt);
-            string password = "";
             while (true)
             {
-                ConsoleKeyInfo key = Console.ReadKey(true);
-                if (key.Key == ConsoleKey.Enter)
+                if (currentUserIndex == -1)
                 {
-                    Console.WriteLine();
-                    return password;
-                }
-                if (key.Key == ConsoleKey.Backspace)
-                {
-                    if (password.Length > 0)
+                    if (!RunAuthScreen())
                     {
-                        password = password.Substring(0, password.Length - 1);
-                        Console.Write("\b \b");
+                        break;
                     }
-                    continue;
                 }
-                if (!char.IsControl(key.KeyChar))
+                else
                 {
-                    password += key.KeyChar;
-                    Console.Write("*");
-                }
-            }
-        }
-
-        static bool Register()
-        {
-            if (userCount >= UserCapacity)
-            {
-                Console.WriteLine("Більше користувачів додати не можна.");
-                return false;
-            }
-
-            Console.WriteLine("--- Реєстрація нового користувача ---");
-            string login = ReadCodeOrShelf("Логін (3 - 20 символів, латиниця/цифри/дефіс): ", 3, 20).ToLower();
-            for (int i = 0; i < userCount; i++)
-            {
-                if (logins[i].Equals(login, StringComparison.OrdinalIgnoreCase))
-                {
-                    Console.WriteLine("Такий логін уже зайнятий.");
-                    return false;
+                    if (!RunMainMenu())
+                    {
+                        break;
+                    }
                 }
             }
 
-            string password = ReadPassword("Пароль (мін. 4 символи): ");
-            if (password.Length < 4)
-            {
-                Console.WriteLine("Пароль закороткий.");
-                return false;
-            }
-
-            string fullName = ReadValidatedName("Прізвище та ім'я: ", true, 2, 40);
-
-            userIds[userCount] = nextUserId;
-            logins[userCount] = login;
-            hashes[userCount] = PasswordHash(password);
-            fullNames[userCount] = fullName;
-            roles[userCount] = "користувач";
-            userActive[userCount] = true;
-            userCount++;
-            nextUserId++;
-
-            try
-            {
-                SaveUsers();
-            }
-            catch (IOException)
-            {
-            }
-
-            Console.WriteLine("Користувача «{0}» створено. Тепер увійдіть у систему.", login);
-            return true;
-        }
-
-        static int Login()
-        {
-            Console.WriteLine("--- Вхід у систему ---");
-            string login = ReadText("Логін: ", 1, 20);
-            string password = ReadPassword("Пароль: ");
-            int hash = PasswordHash(password);
-
-            for (int i = 0; i < userCount; i++)
-            {
-                if (logins[i].Equals(login, StringComparison.OrdinalIgnoreCase)
-                    && hashes[i] == hash
-                    && userActive[i])
-                {
-                    return i;
-                }
-            }
-
-            Console.WriteLine("Неправильний логін або пароль.");
-            return -1;
+            Console.WriteLine("Роботу програми завершено.");
         }
 
         static bool RunAuthScreen()
         {
-            currentUserIndex = -1;
-            while (currentUserIndex == -1)
+            Console.WriteLine();
+            Console.WriteLine("=== АВТОРИЗАЦІЯ: СКЛАД ЗАПЧАСТИН ===");
+            Console.WriteLine("1 - Увійти");
+            Console.WriteLine("2 - Зареєструватися");
+            Console.WriteLine("0 - Вихід із програми");
+            Console.Write("Оберіть дію (0 - 2): ");
+
+            string choice = ReadLineSafe();
+
+            switch (choice)
             {
-                Console.WriteLine();
-                Console.WriteLine("=== АВТОРИЗАЦІЯ: СКЛАД ЗАПЧАСТИН ===");
-                Console.WriteLine("1 — Увійти");
-                Console.WriteLine("2 — Зареєструватися");
-                Console.WriteLine("0 — Вихід із програми");
+                case "1":
+                    LoginUser();
+                    return true;
+                case "2":
+                    RegisterUser();
+                    return true;
+                case "0":
+                    return ConfirmExitIfUnsaved();
+                default:
+                    Console.WriteLine("Невірний вибір. Введіть 0, 1 або 2.");
+                    return true;
+            }
+        }
 
-                int action = ReadInt("Оберіть дію (0 - 2): ", 0, 2);
-                Console.WriteLine();
+        static void LoginUser()
+        {
+            Console.WriteLine();
+            Console.WriteLine("--- Вхід у систему ---");
+            Console.Write("Логін: ");
+            string login = ReadLineSafe();
+            Console.Write("Пароль: ");
+            string password = ReadMaskedPassword();
 
-                if (action == 1)
-                {
-                    int idx = Login();
-                    if (idx >= 0)
-                    {
-                        currentUserIndex = idx;
-                        Console.WriteLine("Вітаємо, {0} ({1})!", fullNames[idx], roles[idx]);
-                        return true;
-                    }
-                }
-                else if (action == 2)
-                {
-                    Register();
-                }
-                else
+            int foundIndex = FindUserIndex(login);
+            if (foundIndex != -1 && userPasswords[foundIndex] == password)
+            {
+                currentUserIndex = foundIndex;
+                Console.WriteLine("Вітаємо, " + userFullNames[currentUserIndex] + " (" + userRoles[currentUserIndex] + ")!");
+            }
+            else
+            {
+                Console.WriteLine("Помилка: невірний логін або пароль.");
+            }
+        }
+
+        static void RegisterUser()
+        {
+            Console.WriteLine();
+            Console.WriteLine("--- Реєстрація нового користувача ---");
+
+            if (userCount >= MaxUsers)
+            {
+                Console.WriteLine("Досягнуто максимальну кількість користувачів.");
+                return;
+            }
+
+            Console.Write("Логін (3 - 20 символів, латиниця/цифри/дефіс): ");
+            string login = ReadLineSafe();
+
+            if (!IsValidLatinLogin(login))
+            {
+                Console.WriteLine("Помилка: логін має містити 3-20 символів (тільки латинські літери, цифри або дефіс).");
+                return;
+            }
+
+            if (FindUserIndex(login) != -1)
+            {
+                Console.WriteLine("Помилка: користувач із таким логіном уже існує.");
+                return;
+            }
+
+            Console.Write("Пароль (мін. 4 символи): ");
+            string password = ReadMaskedPassword();
+            if (password.Length < 4 || password.Contains("|"))
+            {
+                Console.WriteLine("Помилка: пароль має бути не коротшим за 4 символи і не містити '|'.");
+                return;
+            }
+
+            Console.Write("Прізвище та ім'я: ");
+            string fullName = ReadLineSafe();
+            if (string.IsNullOrWhiteSpace(fullName) || fullName.Contains("|"))
+            {
+                Console.WriteLine("Помилка: введіть коректне ім'я без символу '|'.");
+                return;
+            }
+
+            userLogins[userCount] = login;
+            userPasswords[userCount] = password;
+            userFullNames[userCount] = fullName;
+            userRoles[userCount] = "користувач";
+            userCount++;
+
+            SaveUsersToFile(true);
+            Console.WriteLine("Користувача «" + login + "» створено. Тепер увійдіть у систему.");
+        }
+
+        static bool IsValidLatinLogin(string login)
+        {
+            if (login.Length < 3 || login.Length > 20)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < login.Length; i++)
+            {
+                char c = login[i];
+                bool isLatinUpper = c >= 'A' && c <= 'Z';
+                bool isLatinLower = c >= 'a' && c <= 'z';
+                bool isDigit = c >= '0' && c <= '9';
+                bool isDash = c == '-' || c == '_';
+
+                if (!isLatinUpper && !isLatinLower && !isDigit && !isDash)
                 {
                     return false;
                 }
             }
+
+            return true;
+        }
+
+        static bool RunMainMenu()
+        {
+            bool isAdmin = userRoles[currentUserIndex] == "адміністратор";
+
+            Console.WriteLine();
+            Console.WriteLine("=== СКЛАД ЗАПЧАСТИН (" + userFullNames[currentUserIndex] + " | " + userRoles[currentUserIndex] + ") ===");
+
+            if (isAdmin)
+            {
+                Console.WriteLine("1  - Показати всі записи");
+                Console.WriteLine("2  - Додати запис");
+                Console.WriteLine("3  - Пошук запчастин");
+                Console.WriteLine("4  - Редагувати запис");
+                Console.WriteLine("5  - Видалити запис");
+                Console.WriteLine("6  - Зведена таблиця (категорії / полиці)");
+                Console.WriteLine("7  - Сортування");
+                Console.WriteLine("8  - Зберегти у файл");
+                Console.WriteLine("9  - Завантажити з файлу");
+                Console.WriteLine("10 - Заповнити тестовими даними");
+                Console.WriteLine("11 - Довідник категорій");
+                Console.WriteLine("12 - Дослід із кодами символів та UTF-8");
+                Console.WriteLine("13 - Змінити пароль");
+                Console.WriteLine("14 - Вийти з облікового запису");
+                Console.WriteLine("0  - Вихід із програми");
+                Console.Write("Оберіть пункт меню (0 - 14): ");
+
+                string choice = ReadLineSafe();
+                switch (choice)
+                {
+                    case "1":
+                        ShowAllRecords();
+                        return true;
+                    case "2":
+                        AddRecord();
+                        return true;
+                    case "3":
+                        SearchRecords();
+                        return true;
+                    case "4":
+                        EditRecord();
+                        return true;
+                    case "5":
+                        DeleteRecord();
+                        return true;
+                    case "6":
+                        ShowPivotTable();
+                        return true;
+                    case "7":
+                        SortRecordsMenu();
+                        return true;
+                    case "8":
+                        SaveAllData();
+                        return true;
+                    case "9":
+                        LoadAllData();
+                        return true;
+                    case "10":
+                        SeedTestData();
+                        return true;
+                    case "11":
+                        ManageCategoriesMenu();
+                        return true;
+                    case "12":
+                        RunEncodingExperiment();
+                        return true;
+                    case "13":
+                        ChangePassword();
+                        return true;
+                    case "14":
+                        currentUserIndex = -1;
+                        Console.WriteLine("Ви вийшли з облікового запису.");
+                        return true;
+                    case "0":
+                        return ConfirmExitIfUnsaved();
+                    default:
+                        Console.WriteLine("Невірний пункт меню. Оберіть від 0 до 14.");
+                        return true;
+                }
+            }
+            else
+            {
+                Console.WriteLine("1 - Показати всі записи");
+                Console.WriteLine("2 - Пошук запчастин");
+                Console.WriteLine("3 - Зведена таблиця (категорії / полиці)");
+                Console.WriteLine("4 - Дослід із кодами символів та UTF-8");
+                Console.WriteLine("5 - Змінити пароль");
+                Console.WriteLine("6 - Вийти з облікового запису");
+                Console.WriteLine("0 - Вихід із програми");
+                Console.Write("Оберіть пункт меню (0 - 6): ");
+
+                string choice = ReadLineSafe();
+                switch (choice)
+                {
+                    case "1":
+                        ShowAllRecords();
+                        return true;
+                    case "2":
+                        SearchRecords();
+                        return true;
+                    case "3":
+                        ShowPivotTable();
+                        return true;
+                    case "4":
+                        RunEncodingExperiment();
+                        return true;
+                    case "5":
+                        ChangePassword();
+                        return true;
+                    case "6":
+                        currentUserIndex = -1;
+                        Console.WriteLine("Ви вийшли з облікового запису.");
+                        return true;
+                    case "0":
+                        return ConfirmExitIfUnsaved();
+                    default:
+                        Console.WriteLine("Невірний пункт меню. Оберіть від 0 до 6.");
+                        return true;
+                }
+            }
+        }
+
+        static bool ConfirmExitIfUnsaved()
+        {
+            if (!hasUnsavedChanges)
+            {
+                return false;
+            }
+
+            Console.WriteLine();
+            Console.WriteLine("Увага! Є незбережені зміни у даних складу.");
+            Console.Write("Зберегти перед виходом? (1 - Так, 2 - Ні, вийти без збереження, 0 - Скасувати вихід): ");
+            string ans = ReadLineSafe();
+
+            if (ans == "1")
+            {
+                SaveAllData();
+                return false;
+            }
+            if (ans == "2")
+            {
+                return false;
+            }
+
+            Console.WriteLine("Вихід скасовано.");
             return true;
         }
 
         static void ChangePassword()
         {
-            if (currentUserIndex < 0)
-            {
-                return;
-            }
-
+            Console.WriteLine();
             Console.WriteLine("--- Зміна пароля ---");
-            string oldPassword = ReadPassword("Введіть поточний пароль: ");
-            if (PasswordHash(oldPassword) != hashes[currentUserIndex])
+            Console.Write("Поточний пароль: ");
+            string oldPass = ReadMaskedPassword();
+
+            if (oldPass != userPasswords[currentUserIndex])
             {
-                Console.WriteLine("Помилка: поточний пароль неправильний.");
+                Console.WriteLine("Помилка: невірний поточний пароль.");
                 return;
             }
 
-            string newPassword1 = ReadPassword("Введіть новий пароль (мін. 4 символи): ");
-            if (newPassword1.Length < 4)
+            Console.Write("Новий пароль (мін. 4 символи): ");
+            string newPass = ReadMaskedPassword();
+            if (newPass.Length < 4 || newPass.Contains("|"))
             {
-                Console.WriteLine("Помилка: новий пароль закороткий.");
+                Console.WriteLine("Помилка: пароль має містити щонайменше 4 символи і не містити '|'.");
                 return;
             }
 
-            string newPassword2 = ReadPassword("Повторіть новий пароль: ");
-            if (newPassword1 != newPassword2)
-            {
-                Console.WriteLine("Помилка: введені паролі не збігаються.");
-                return;
-            }
-
-            hashes[currentUserIndex] = PasswordHash(newPassword1);
-            try
-            {
-                SaveUsers();
-            }
-            catch (IOException)
-            {
-            }
+            userPasswords[currentUserIndex] = newPass;
+            SaveUsersToFile(true);
             Console.WriteLine("Пароль успішно змінено.");
         }
 
-        static void ExploreCharacterCodes()
+        static void ShowAllRecords()
         {
-            Console.WriteLine("--- Дослід із кодами символів та UTF-8 ---");
-            Console.Write("Введіть рядок для аналізу: ");
-            string text = Console.ReadLine();
-            if (text == null)
-            {
-                text = "";
-            }
-
-            int totalBytes = Encoding.UTF8.GetByteCount(text);
-
             Console.WriteLine();
-            Console.WriteLine("{0,4} | {1,-8} | {2,10} | {3,12}", "Поз.", "Символ", "Код (Dec)", "Байтів UTF-8");
-            Console.WriteLine(new string('-', 44));
+            Console.WriteLine("=== СПИСОК ЗАПЧАСТИН НА СКЛАДІ ===");
 
-            int i = 0;
-            while (i < text.Length)
+            if (recordCount == 0)
             {
-                string piece;
-                int codePoint;
-                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
-                {
-                    piece = text.Substring(i, 2);
-                    codePoint = char.ConvertToUtf32(text[i], text[i + 1]);
-                    i += 2;
-                }
-                else
-                {
-                    piece = text.Substring(i, 1);
-                    codePoint = (int)text[i];
-                    i++;
-                }
-
-                int bytes = Encoding.UTF8.GetByteCount(piece);
-                string displaySymbol = piece == " " ? "[пробіл]" : piece;
-                Console.WriteLine("{0,4} | {1,-8} | {2,10} | {3,12}", i, displaySymbol, codePoint, bytes);
-            }
-
-            Console.WriteLine(new string('-', 44));
-            Console.WriteLine("Кількість символів (Length): {0}", text.Length);
-            Console.WriteLine("Розмір у байтах (UTF-8): {0}", totalBytes);
-        }
-
-        static string Normalize(string input)
-        {
-            if (input == null)
-            {
-                return "";
-            }
-            string result = input.Trim();
-            while (result.Contains("  "))
-            {
-                result = result.Replace("  ", " ");
-            }
-            return result;
-        }
-
-        static string Fit(string value, int width)
-        {
-            if (value == null)
-            {
-                value = "";
-            }
-            if (value.Length <= width)
-            {
-                return value.PadRight(width);
-            }
-            if (width <= 1)
-            {
-                return value.Substring(0, width);
-            }
-            return value.Substring(0, width - 1) + "\u2026";
-        }
-
-        static bool IsValidLettersOnlyName(string value)
-        {
-            if (value.Length < 2)
-            {
-                return false;
-            }
-            int letterCount = 0;
-            for (int i = 0; i < value.Length; i++)
-            {
-                char c = value[i];
-                if (char.IsLetter(c))
-                {
-                    letterCount++;
-                }
-                else if (c != ' ' && c != '-' && c != '\'' && c != '\u2019')
-                {
-                    return false;
-                }
-            }
-            return letterCount >= 2;
-        }
-
-        static bool IsValidPartName(string value)
-        {
-            if (value.Length < 2)
-            {
-                return false;
-            }
-            int letterCount = 0;
-            for (int i = 0; i < value.Length; i++)
-            {
-                char c = value[i];
-                if (char.IsLetter(c))
-                {
-                    letterCount++;
-                }
-                else if (!char.IsDigit(c) && c != ' ' && c != '-' && c != '\'' && c != '\u2019' && c != '.')
-                {
-                    return false;
-                }
-            }
-            return letterCount >= 2;
-        }
-
-        static bool IsValidCodeOrShelf(string value)
-        {
-            if (value.Length < 1)
-            {
-                return false;
-            }
-            for (int i = 0; i < value.Length; i++)
-            {
-                char c = value[i];
-                if (!char.IsLetterOrDigit(c) && c != '-')
-                {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        static int ReadInt(string prompt, int min, int max)
-        {
-            while (true)
-            {
-                Console.Write(prompt);
-                string input = Normalize(Console.ReadLine());
-                int value;
-                if (int.TryParse(input, out value) && value >= min && value <= max)
-                {
-                    return value;
-                }
-                Console.WriteLine("Помилка: введіть ціле число від {0} до {1}.", min, max);
-            }
-        }
-
-        static double ReadDouble(string prompt, double min, double max)
-        {
-            while (true)
-            {
-                Console.Write(prompt);
-                string input = Normalize(Console.ReadLine()).Replace('.', ',');
-                double value;
-                if (double.TryParse(input, out value) && value >= min && value <= max)
-                {
-                    return value;
-                }
-                Console.WriteLine("Помилка: введіть число від {0} до {1}.", min, max);
-            }
-        }
-
-        static string ReadText(string prompt, int minLength, int maxLength)
-        {
-            while (true)
-            {
-                Console.Write(prompt);
-                string value = Normalize(Console.ReadLine());
-                if (value.Length < minLength)
-                {
-                    Console.WriteLine("Помилка: потрібно щонайменше {0} символи.", minLength);
-                    continue;
-                }
-                if (value.Length > maxLength)
-                {
-                    Console.WriteLine("Помилка: не більше {0} символів.", maxLength);
-                    continue;
-                }
-                return value;
-            }
-        }
-
-        static string ReadValidatedName(string prompt, bool strictLettersOnly, int minLength, int maxLength)
-        {
-            while (true)
-            {
-                string value = ReadText(prompt, minLength, maxLength);
-                bool ok = strictLettersOnly ? IsValidLettersOnlyName(value) : IsValidPartName(value);
-                if (ok)
-                {
-                    return value;
-                }
-                if (strictLettersOnly)
-                {
-                    Console.WriteLine("Помилка: назва має містити лише літери, пробіли, дефіси чи апострофи (мін. 2 літери, без цифр і спецсимволів).");
-                }
-                else
-                {
-                    Console.WriteLine("Помилка: найменування має містити щонайменше 2 літери і не містити службових символів.");
-                }
-            }
-        }
-
-        static string ReadCodeOrShelf(string prompt, int minLength, int maxLength)
-        {
-            while (true)
-            {
-                string value = ReadText(prompt, minLength, maxLength).ToUpper();
-                if (IsValidCodeOrShelf(value))
-                {
-                    return value;
-                }
-                Console.WriteLine("Помилка: дозволені лише літери, цифри та дефіс без пробілів.");
-            }
-        }
-
-        static void InitDefaultCategories()
-        {
-            string[] defaults = { "Двигун", "Гальмівна система", "Електрика", "Мастила та рідини", "Підвіска" };
-            for (int i = 0; i < defaults.Length; i++)
-            {
-                catIds[catCount] = nextCatId;
-                catNames[catCount] = defaults[i];
-                catActive[catCount] = true;
-                catCount++;
-                nextCatId++;
-            }
-        }
-
-        static int CategoryIndex(int id)
-        {
-            for (int i = 0; i < catCount; i++)
-            {
-                if (catIds[i] == id)
-                {
-                    return i;
-                }
-            }
-            return -1;
-        }
-
-        static string CategoryName(int id)
-        {
-            int idx = CategoryIndex(id);
-            if (idx >= 0)
-            {
-                return catNames[idx];
-            }
-            return "(невідома)";
-        }
-
-        static void PrintCategories(bool onlyActive)
-        {
-            if (catCount == 0)
-            {
-                Console.WriteLine("Довідник категорій порожній.");
+                Console.WriteLine("Склад порожній. Додайте записи або завантажте з файлу.");
                 return;
             }
 
-            int shown = 0;
-            Console.WriteLine("{0,4} | {1} | {2}", "Код", Fit("Назва категорії", 24), Fit("Стан", 10));
-            Console.WriteLine(new string('-', 44));
-            for (int i = 0; i < catCount; i++)
+            PrintTableHeader();
+            decimal totalStockValue = 0m;
+            int totalItems = 0;
+
+            for (int i = 0; i < recordCount; i++)
             {
-                if (onlyActive && !catActive[i])
-                {
-                    continue;
-                }
-                string status = catActive[i] ? "Активна" : "Вимкнена";
-                Console.WriteLine("{0,4} | {1} | {2}", catIds[i], Fit(catNames[i], 24), Fit(status, 10));
-                shown++;
+                decimal rowSum = partQuantities[i] * partPrices[i];
+                totalStockValue += rowSum;
+                totalItems += partQuantities[i];
+                PrintRecordRow(i);
             }
 
-            if (shown == 0)
-            {
-                Console.WriteLine("Немає активних категорій.");
-            }
+            PrintTableFooter();
+            Console.WriteLine("Усього позицій: " + recordCount + " | Загальна кількість одиниць: " + totalItems + " | Загальна вартість: " + totalStockValue.ToString("F2") + " грн");
         }
 
-        static void AddCategory()
+        static void PrintTableHeader()
         {
-            if (!RequireAdmin())
+            Console.WriteLine(new string('-', 106));
+            Console.WriteLine(string.Format("{0,-4} | {1,-12} | {2,-26} | {3,-18} | {4,6} | {5,11} | {6,-8}",
+                "№", "Артикул", "Назва запчастини", "Категорія", "К-сть", "Ціна (грн)", "Полиця"));
+            Console.WriteLine(new string('-', 106));
+        }
+
+        static void PrintRecordRow(int index)
+        {
+            string catName = GetCategoryNameById(partCategoryIds[index]);
+            Console.WriteLine(string.Format("{0,-4} | {1,-12} | {2,-26} | {3,-18} | {4,6} | {5,11:F2} | {6,-8}",
+                index + 1,
+                Truncate(partCodes[index], 12),
+                Truncate(partNames[index], 26),
+                Truncate(catName, 18),
+                partQuantities[index],
+                partPrices[index],
+                Truncate(partShelves[index], 8)));
+        }
+
+        static void PrintTableFooter()
+        {
+            Console.WriteLine(new string('-', 106));
+        }
+
+        static void AddRecord()
+        {
+            Console.WriteLine();
+            Console.WriteLine("--- Додавання нової запчастини ---");
+
+            if (recordCount >= MaxRecords)
             {
+                Console.WriteLine("Помилка: склад заповнений (максимум " + MaxRecords + " записів).");
                 return;
             }
 
-            if (catCount >= CatCapacity)
+            string code = ReadNonEmptyText("Введіть артикул (наприклад, BRK-101): ");
+            if (FindRecordByCode(code) != -1)
             {
-                Console.WriteLine("Довідник категорій заповнений.");
+                Console.WriteLine("Помилка: запчастина з таким артикулом уже існує.");
                 return;
             }
 
-            string name = ReadValidatedName("Введіть назву нової категорії: ", true, 2, 40);
-            for (int i = 0; i < catCount; i++)
-            {
-                if (catNames[i].Equals(name, StringComparison.OrdinalIgnoreCase))
-                {
-                    Console.WriteLine("Така категорія вже є.");
-                    return;
-                }
-            }
+            string name = ReadNonEmptyText("Введіть назву запчастини: ");
 
-            catIds[catCount] = nextCatId;
-            catNames[catCount] = name;
-            catActive[catCount] = true;
-            catCount++;
-            nextCatId++;
-            Console.WriteLine("Категорію «{0}» додано з кодом {1}.", name, catIds[catCount - 1]);
+            ShowCategoriesList();
+            int catId = ReadValidCategoryId("Введіть ID категорії: ");
+
+            int qty = ReadIntInRange("Введіть кількість на складі (0 - 100000): ", 0, 100000);
+            decimal price = ReadDecimalInRange("Введіть ціну за одиницю (грн): ", 0.01m, 10000000m);
+            string shelf = ReadNonEmptyText("Введіть номер полиці (наприклад, A-01): ");
+
+            partCodes[recordCount] = code;
+            partNames[recordCount] = name;
+            partCategoryIds[recordCount] = catId;
+            partQuantities[recordCount] = qty;
+            partPrices[recordCount] = price;
+            partShelves[recordCount] = shelf;
+            recordCount++;
+
+            hasUnsavedChanges = true;
+            Console.WriteLine("Запис успішно додано.");
         }
 
-        static void DeactivateCategory()
+        static void SearchRecords()
         {
-            if (!RequireAdmin())
-            {
-                return;
-            }
-
-            if (catCount == 0)
-            {
-                Console.WriteLine("Довідник категорій порожній.");
-                return;
-            }
-
-            PrintCategories(false);
-            int targetId = ReadInt("Введіть код категорії для вимкнення: ", 1, int.MaxValue);
-            int idx = CategoryIndex(targetId);
-
-            if (idx == -1)
-            {
-                Console.WriteLine("Категорію з кодом {0} не знайдено.", targetId);
-                return;
-            }
-
-            if (!catActive[idx])
-            {
-                Console.WriteLine("Ця категорія вже вимкнена.");
-                return;
-            }
-
-            catActive[idx] = false;
-            Console.WriteLine("Категорію «{0}» вимкнено.", catNames[idx]);
-        }
-
-        static void ManageCategories()
-        {
-            if (!RequireAdmin())
-            {
-                return;
-            }
-
-            bool inMenu = true;
-            while (inMenu)
-            {
-                Console.WriteLine();
-                Console.WriteLine("--- Довідник категорій ---");
-                Console.WriteLine("1 — Показати всі категорії");
-                Console.WriteLine("2 — Додати категорію");
-                Console.WriteLine("3 — Вимкнути категорію");
-                Console.WriteLine("0 — Повернутися до головного меню");
-
-                int cmd = ReadInt("Оберіть дію (0 - 3): ", 0, 3);
-                Console.WriteLine();
-
-                switch (cmd)
-                {
-                    case 1:
-                        PrintCategories(false);
-                        break;
-                    case 2:
-                        AddCategory();
-                        break;
-                    case 3:
-                        DeactivateCategory();
-                        break;
-                    case 0:
-                        inMenu = false;
-                        break;
-                }
-            }
-        }
-
-        static int SelectActiveCategory()
-        {
-            bool hasActive = false;
-            for (int i = 0; i < catCount; i++)
-            {
-                if (catActive[i])
-                {
-                    hasActive = true;
-                    break;
-                }
-            }
-
-            if (!hasActive)
-            {
-                return -1;
-            }
-
-            Console.WriteLine("Доступні категорії:");
-            PrintCategories(true);
-
-            while (true)
-            {
-                int code = ReadInt("Оберіть код категорії: ", 1, int.MaxValue);
-                int idx = CategoryIndex(code);
-                if (idx >= 0 && catActive[idx])
-                {
-                    return code;
-                }
-                Console.WriteLine("Помилка: категорії з таким кодом не існує або вона вимкнена.");
-            }
-        }
-
-        static void AddPart(
-            int[] ids, string[] articles, string[] names, int[] categoryIds,
-            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
-            ref int count, ref int nextId, int capacity)
-        {
-            if (!RequireAdmin())
-            {
-                return;
-            }
-
-            if (count >= capacity)
-            {
-                Console.WriteLine("Сховище заповнене, видаліть щось зайве.");
-                return;
-            }
-
-            Console.WriteLine("--- Додавання нової деталі ---");
-            int categoryId = SelectActiveCategory();
-            if (categoryId == -1)
-            {
-                Console.WriteLine("Немає жодної активної категорії. Спочатку додайте категорію у довіднику.");
-                return;
-            }
-
-            string article = ReadCodeOrShelf("Артикул (наприклад, BRK-001): ", 2, 15);
-            string name = ReadValidatedName("Найменування деталі: ", false, 2, 60);
-            int quantity = ReadInt("Кількість на складі (0 - 100000): ", 0, 100000);
-            int minStockNum = ReadInt("Мінімальний залишок (0 - 100000): ", 0, 100000);
-            double price = ReadDouble("Ціна за одиницю (грн, 0,01 - 1000000): ", 0.01, 1000000.0);
-            string shelf = ReadCodeOrShelf("Полиця зберігання (наприклад, A-12): ", 1, 10);
-
-            ids[count] = nextId;
-            articles[count] = article;
-            names[count] = name;
-            categoryIds[count] = categoryId;
-            quantities[count] = quantity;
-            minStocks[count] = minStockNum.ToString();
-            prices[count] = price;
-            shelves[count] = shelf;
-
-            count++;
-            nextId++;
-
-            Console.WriteLine("\nДодано деталь №{0}.", ids[count - 1]);
-        }
-
-        static int CountLowStockParts(int[] quantities, string[] minStocks, int count)
-        {
-            if (count == 0)
-            {
-                return 0;
-            }
-
-            int lowStockCount = 0;
-            for (int i = 0; i < count; i++)
-            {
-                int minStockValue;
-                if (int.TryParse(minStocks[i], out minStockValue))
-                {
-                    if (quantities[i] < minStockValue)
-                    {
-                        lowStockCount++;
-                    }
-                }
-            }
-            return lowStockCount;
-        }
-
-        static void PrintPartHeader()
-        {
-            Console.WriteLine(
-                "{0,4} | {1} | {2} | {3} | {4,9} | {5,10} | {6,11} | {7}",
-                "№", Fit("Артикул", 10), Fit("Найменування", 22), Fit("Категорія", 18),
-                "Кількість", "Мін. зал.", "Ціна (грн)", Fit("Полиця", 7));
-            Console.WriteLine(new string('-', 114));
-        }
-
-        static void PrintPartRow(
-            int[] ids, string[] articles, string[] names, int[] categoryIds,
-            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
-            int index)
-        {
-            Console.WriteLine(
-                "{0,4} | {1} | {2} | {3} | {4,9} | {5,10} | {6,11:F2} | {7}",
-                ids[index],
-                Fit(articles[index], 10),
-                Fit(names[index], 22),
-                Fit(CategoryName(categoryIds[index]), 18),
-                quantities[index],
-                minStocks[index],
-                prices[index],
-                Fit(shelves[index], 7));
-        }
-
-        static void PrintAllParts(
-            int[] ids, string[] articles, string[] names, int[] categoryIds,
-            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
-            int count)
-        {
-            if (count == 0)
-            {
-                Console.WriteLine("Записів поки немає.");
-                return;
-            }
-
-            PrintPartHeader();
-            for (int i = 0; i < count; i++)
-            {
-                PrintPartRow(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, i);
-            }
-
-            int lowStock = CountLowStockParts(quantities, minStocks, count);
-            Console.WriteLine("\nЗаписів: {0}. Позицій, яких менше за мінімальний залишок: {1}.", count, lowStock);
-        }
-
-        static int FindIndexById(int[] ids, int count, int targetId)
-        {
-            for (int i = 0; i < count; i++)
-            {
-                if (ids[i] == targetId)
-                {
-                    return i;
-                }
-            }
-            return -1;
-        }
-
-        static bool MatchesText(string source, string query, bool startsWithOnly)
-        {
-            if (source == null)
-            {
-                return false;
-            }
-            if (startsWithOnly)
-            {
-                return source.StartsWith(query, StringComparison.OrdinalIgnoreCase);
-            }
-            return source.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
-        }
-
-        static void SearchParts(
-            int[] ids, string[] articles, string[] names, int[] categoryIds,
-            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
-            int count)
-        {
-            if (count == 0)
-            {
-                Console.WriteLine("Список порожній. Немає чого шукати.");
-                return;
-            }
-
+            Console.WriteLine();
             Console.WriteLine("--- Пошук запчастин ---");
-            Console.WriteLine("1 — пошук за кодом категорії");
-            Console.WriteLine("2 — текстовий пошук по всіх полях (артикул, найменування, категорія, полиця)");
-            int mode = ReadInt("Оберіть тип пошуку (1 - 2): ", 1, 2);
+            Console.WriteLine("1 - За назвою або артикулом");
+            Console.WriteLine("2 - За категорією");
+            Console.WriteLine("3 - За полицею");
+            Console.Write("Оберіть критерій пошуку (1 - 3): ");
+            string mode = ReadLineSafe();
 
-            int foundCount = 0;
-
-            if (mode == 1)
+            if (recordCount == 0)
             {
-                PrintCategories(false);
-                int targetCat = ReadInt("Введіть код категорії: ", 1, int.MaxValue);
-                Console.WriteLine();
-                PrintPartHeader();
-                for (int i = 0; i < count; i++)
+                Console.WriteLine("Склад порожній.");
+                return;
+            }
+
+            int found = 0;
+
+            if (mode == "1")
+            {
+                string query = ReadNonEmptyText("Введіть текст для пошуку: ").ToLowerInvariant();
+                PrintTableHeader();
+                for (int i = 0; i < recordCount; i++)
                 {
-                    if (categoryIds[i] == targetCat)
+                    if (partNames[i].ToLowerInvariant().Contains(query) || partCodes[i].ToLowerInvariant().Contains(query))
                     {
-                        PrintPartRow(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, i);
-                        foundCount++;
+                        PrintRecordRow(i);
+                        found++;
                     }
                 }
+                PrintTableFooter();
+            }
+            else if (mode == "2")
+            {
+                ShowCategoriesList();
+                int catId = ReadValidCategoryId("Введіть ID категорії: ");
+                PrintTableHeader();
+                for (int i = 0; i < recordCount; i++)
+                {
+                    if (partCategoryIds[i] == catId)
+                    {
+                        PrintRecordRow(i);
+                        found++;
+                    }
+                }
+                PrintTableFooter();
+            }
+            else if (mode == "3")
+            {
+                string shelf = ReadNonEmptyText("Введіть полицю: ").ToLowerInvariant();
+                PrintTableHeader();
+                for (int i = 0; i < recordCount; i++)
+                {
+                    if (partShelves[i].ToLowerInvariant().Contains(shelf))
+                    {
+                        PrintRecordRow(i);
+                        found++;
+                    }
+                }
+                PrintTableFooter();
             }
             else
             {
-                Console.WriteLine("Режим зіставлення:");
-                Console.WriteLine("1 — шукати будь-де в рядку");
-                Console.WriteLine("2 — шукати тільки з початку значення");
-                int matchMode = ReadInt("Оберіть режим (1 - 2): ", 1, 2);
-                bool startsWithOnly = matchMode == 2;
+                Console.WriteLine("Невірний критерій пошуку.");
+                return;
+            }
 
-                Console.Write("Введіть пошуковий запит: ");
-                string query = Normalize(Console.ReadLine());
-                if (query.Length == 0)
+            Console.WriteLine("Знайдено записів: " + found);
+        }
+
+        static void EditRecord()
+        {
+            Console.WriteLine();
+            Console.WriteLine("--- Редагування запису ---");
+
+            if (recordCount == 0)
+            {
+                Console.WriteLine("Немає записів для редагування.");
+                return;
+            }
+
+            ShowAllRecords();
+            int num = ReadIntInRange("Введіть номер запису (1 - " + recordCount + "): ", 1, recordCount);
+            int idx = num - 1;
+
+            Console.WriteLine("Редагування: " + partCodes[idx] + " - " + partNames[idx]);
+            Console.WriteLine("Натисніть Enter, щоб залишити поточне значення без змін.");
+
+            Console.Write("Новий артикул [" + partCodes[idx] + "]: ");
+            string newCode = ReadLineSafe();
+            if (!string.IsNullOrWhiteSpace(newCode) && !newCode.Contains("|"))
+            {
+                int existing = FindRecordByCode(newCode);
+                if (existing == -1 || existing == idx)
                 {
-                    Console.WriteLine("Пошуковий запит порожній. Нічого шукати.");
-                    return;
+                    partCodes[idx] = newCode;
                 }
-
-                Console.WriteLine();
-                Console.WriteLine(
-                    "{0,4} | {1} | {2} | {3} | {4,9} | {5,10} | {6,11} | {7} | {8}",
-                    "№", Fit("Артикул", 10), Fit("Найменування", 22), Fit("Категорія", 18),
-                    "Кількість", "Мін. зал.", "Ціна (грн)", Fit("Полиця", 7), "Збіг у полях");
-                Console.WriteLine(new string('-', 145));
-
-                for (int i = 0; i < count; i++)
+                else
                 {
-                    string catName = CategoryName(categoryIds[i]);
-                    string matchedFields = "";
-
-                    if (MatchesText(articles[i], query, startsWithOnly))
-                    {
-                        matchedFields = AppendFieldLabel(matchedFields, "Артикул");
-                    }
-                    if (MatchesText(names[i], query, startsWithOnly))
-                    {
-                        matchedFields = AppendFieldLabel(matchedFields, "Найменування");
-                    }
-                    if (MatchesText(catName, query, startsWithOnly))
-                    {
-                        matchedFields = AppendFieldLabel(matchedFields, "Категорія");
-                    }
-                    if (MatchesText(shelves[i], query, startsWithOnly))
-                    {
-                        matchedFields = AppendFieldLabel(matchedFields, "Полиця");
-                    }
-
-                    if (matchedFields.Length > 0)
-                    {
-                        Console.WriteLine(
-                            "{0,4} | {1} | {2} | {3} | {4,9} | {5,10} | {6,11:F2} | {7} | {8}",
-                            ids[i],
-                            Fit(articles[i], 10),
-                            Fit(names[i], 22),
-                            Fit(catName, 18),
-                            quantities[i],
-                            minStocks[i],
-                            prices[i],
-                            Fit(shelves[i], 7),
-                            matchedFields);
-                        foundCount++;
-                    }
+                    Console.WriteLine("Артикул зайнятий, залишено попередній.");
                 }
             }
 
-            if (foundCount == 0)
+            Console.Write("Нова назва [" + partNames[idx] + "]: ");
+            string newName = ReadLineSafe();
+            if (!string.IsNullOrWhiteSpace(newName) && !newName.Contains("|"))
             {
-                Console.WriteLine("За вашим запитом записів не знайдено.");
+                partNames[idx] = newName;
             }
-            else
+
+            ShowCategoriesList();
+            Console.Write("Новий ID категорії [" + partCategoryIds[idx] + "]: ");
+            string newCatStr = ReadLineSafe();
+            if (!string.IsNullOrWhiteSpace(newCatStr))
             {
-                Console.WriteLine("\nЗнайдено записів: {0}.", foundCount);
+                int parsedCat;
+                if (int.TryParse(newCatStr, out parsedCat) && FindCategoryIndexById(parsedCat) != -1)
+                {
+                    partCategoryIds[idx] = parsedCat;
+                }
+                else
+                {
+                    Console.WriteLine("Невірний ID категорії, залишено попередній.");
+                }
             }
+
+            Console.Write("Нова кількість [" + partQuantities[idx] + "]: ");
+            string newQtyStr = ReadLineSafe();
+            if (!string.IsNullOrWhiteSpace(newQtyStr))
+            {
+                int parsedQty;
+                if (int.TryParse(newQtyStr, out parsedQty) && parsedQty >= 0 && parsedQty <= 100000)
+                {
+                    partQuantities[idx] = parsedQty;
+                }
+                else
+                {
+                    Console.WriteLine("Невірна кількість, залишено попередню.");
+                }
+            }
+
+            Console.Write("Нова ціна [" + partPrices[idx].ToString("F2") + "]: ");
+            string newPriceStr = ReadLineSafe();
+            if (!string.IsNullOrWhiteSpace(newPriceStr))
+            {
+                decimal parsedPrice;
+                if (TryParseDecimalFlexible(newPriceStr, out parsedPrice) && parsedPrice >= 0.01m && parsedPrice <= 10000000m)
+                {
+                    partPrices[idx] = parsedPrice;
+                }
+                else
+                {
+                    Console.WriteLine("Невірна ціна, залишено попередню.");
+                }
+            }
+
+            Console.Write("Нова полиця [" + partShelves[idx] + "]: ");
+            string newShelf = ReadLineSafe();
+            if (!string.IsNullOrWhiteSpace(newShelf) && !newShelf.Contains("|"))
+            {
+                partShelves[idx] = newShelf;
+            }
+
+            hasUnsavedChanges = true;
+            Console.WriteLine("Запис оновлено.");
         }
 
-        static string AppendFieldLabel(string current, string fieldName)
+        static void DeleteRecord()
         {
-            if (current.Length == 0)
-            {
-                return fieldName;
-            }
-            return current + ", " + fieldName;
-        }
-
-        static void UpdatePart(
-            int[] ids, string[] articles, string[] names, int[] categoryIds,
-            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
-            int count)
-        {
-            if (!RequireAdmin())
-            {
-                return;
-            }
-
-            if (count == 0)
-            {
-                Console.WriteLine("Список порожній. Немає чого змінювати.");
-                return;
-            }
-
-            PrintAllParts(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
             Console.WriteLine();
+            Console.WriteLine("--- Видалення запису ---");
 
-            int targetId = ReadInt("Введіть № деталі для редагування: ", 1, int.MaxValue);
-            int index = FindIndexById(ids, count, targetId);
-
-            if (index == -1)
+            if (recordCount == 0)
             {
-                Console.WriteLine("Запис з №{0} не знайдено.", targetId);
+                Console.WriteLine("Немає записів для видалення.");
                 return;
             }
 
-            Console.WriteLine("\nОбраний запис:");
-            PrintPartHeader();
-            PrintPartRow(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, index);
+            ShowAllRecords();
+            int num = ReadIntInRange("Введіть номер запису для видалення (1 - " + recordCount + "): ", 1, recordCount);
+            int idx = num - 1;
 
-            Console.WriteLine("\nЩо саме змінити?");
-            Console.WriteLine("1 — кількість на складі");
-            Console.WriteLine("2 — ціну");
-            Console.WriteLine("3 — мінімальний залишок");
-            Console.WriteLine("4 — полицю зберігання");
-            Console.WriteLine("5 — найменування");
-            Console.WriteLine("0 — скасувати");
-
-            int fieldChoice = ReadInt("Ваш вибір: ", 0, 5);
-            switch (fieldChoice)
-            {
-                case 1:
-                    quantities[index] = ReadInt("Нова кількість на складі (0 - 100000): ", 0, 100000);
-                    Console.WriteLine("Кількість оновлено.");
-                    break;
-                case 2:
-                    prices[index] = ReadDouble("Нова ціна (грн, 0,01 - 1000000): ", 0.01, 1000000.0);
-                    Console.WriteLine("Ціну оновлено.");
-                    break;
-                case 3:
-                    int newMin = ReadInt("Новий мінімальний залишок (0 - 100000): ", 0, 100000);
-                    minStocks[index] = newMin.ToString();
-                    Console.WriteLine("Мінімальний залишок оновлено.");
-                    break;
-                case 4:
-                    shelves[index] = ReadCodeOrShelf("Нова полиця зберігання: ", 1, 10);
-                    Console.WriteLine("Полицю оновлено.");
-                    break;
-                case 5:
-                    names[index] = ReadValidatedName("Нове найменування: ", false, 2, 60);
-                    Console.WriteLine("Найменування оновлено.");
-                    break;
-                case 0:
-                    Console.WriteLine("Редагування скасовано.");
-                    break;
-            }
-        }
-
-        static void DeletePart(
-            int[] ids, string[] articles, string[] names, int[] categoryIds,
-            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
-            ref int count)
-        {
-            if (!RequireAdmin())
-            {
-                return;
-            }
-
-            if (count == 0)
-            {
-                Console.WriteLine("Список порожній. Немає чого видаляти.");
-                return;
-            }
-
-            PrintAllParts(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
-            Console.WriteLine();
-
-            int targetId = ReadInt("Введіть № деталі для видалення: ", 1, int.MaxValue);
-            int index = FindIndexById(ids, count, targetId);
-
-            if (index == -1)
-            {
-                Console.WriteLine("Запис з №{0} не знайдено.", targetId);
-                return;
-            }
-
-            Console.WriteLine("\nВи збираєтесь видалити запис:");
-            PrintPartHeader();
-            PrintPartRow(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, index);
-
-            Console.Write("\nПідтвердити видалення? (1 — так, 0 — ні): ");
-            string confirm = Normalize(Console.ReadLine());
-            if (confirm != "1")
+            Console.Write("Видалити «" + partNames[idx] + "»? (1 - Так, 0 - Ні): ");
+            if (ReadLineSafe() != "1")
             {
                 Console.WriteLine("Видалення скасовано.");
                 return;
             }
 
-            for (int i = index; i < count - 1; i++)
+            for (int i = idx; i < recordCount - 1; i++)
             {
-                ids[i] = ids[i + 1];
-                articles[i] = articles[i + 1];
-                names[i] = names[i + 1];
-                categoryIds[i] = categoryIds[i + 1];
-                quantities[i] = quantities[i + 1];
-                minStocks[i] = minStocks[i + 1];
-                prices[i] = prices[i + 1];
-                shelves[i] = shelves[i + 1];
+                partCodes[i] = partCodes[i + 1];
+                partNames[i] = partNames[i + 1];
+                partCategoryIds[i] = partCategoryIds[i + 1];
+                partQuantities[i] = partQuantities[i + 1];
+                partPrices[i] = partPrices[i + 1];
+                partShelves[i] = partShelves[i + 1];
             }
 
-            count--;
-            Console.WriteLine("Запис №{0} видалено.", targetId);
+            recordCount--;
+            partCodes[recordCount] = "";
+            partNames[recordCount] = "";
+            partCategoryIds[recordCount] = 0;
+            partQuantities[recordCount] = 0;
+            partPrices[recordCount] = 0m;
+            partShelves[recordCount] = "";
+
+            hasUnsavedChanges = true;
+            Console.WriteLine("Запис видалено.");
         }
 
-        static void SeedTestData(
-            int[] ids, string[] articles, string[] names, int[] categoryIds,
-            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
-            ref int count, ref int nextId, int capacity)
+        static void ShowPivotTable()
         {
-            if (!RequireAdmin())
+            Console.WriteLine();
+            Console.WriteLine("=== ЗВЕДЕНА ТАБЛИЦЯ: КАТЕГОРІЇ / ПОЛИЦІ (КІЛЬКІСТЬ ОДИНИЦЬ) ===");
+
+            if (recordCount == 0)
             {
+                Console.WriteLine("Немає даних для побудови зведеної таблиці.");
                 return;
             }
 
-            string[] demoArticles = { "FLT-102", "BRK-405", "SPK-019", "BLT-880", "OIL-530", "SHK-214" };
-            string[] demoNames = { "Фільтр масляний", "Колодки гальмівні", "Свічка запалювання", "Ремінь ГРМ", "Олива синтетична 5W-30", "Амортизатор передній" };
-            int[] demoCats = { 1, 2, 3, 1, 4, 5 };
-            int[] demoQuantities = { 4, 15, 3, 12, 6, 2 };
-            string[] demoMinStocks = { "10", "8", "12", "5", "10", "4" };
-            double[] demoPrices = { 320.00, 1450.50, 210.00, 980.00, 1650.00, 2890.00 };
-            string[] demoShelves = { "A-01", "B-04", "A-01", "C-11", "D-02", "B-04" };
-
-            int added = 0;
-            for (int i = 0; i < demoArticles.Length; i++)
-            {
-                if (count >= capacity)
-                {
-                    Console.WriteLine("Сховище заповнене. Додано лише {0} тестових записів.", added);
-                    return;
-                }
-
-                ids[count] = nextId;
-                articles[count] = demoArticles[i];
-                names[count] = demoNames[i];
-                categoryIds[count] = demoCats[i];
-                quantities[count] = demoQuantities[i];
-                minStocks[count] = demoMinStocks[i];
-                prices[count] = demoPrices[i];
-                shelves[count] = demoShelves[i];
-
-                count++;
-                nextId++;
-                added++;
-            }
-            Console.WriteLine("Додано {0} тестових записів про запчастини.", added);
-        }
-
-        static int CollectUniqueShelves(string[] shelves, int count, string[] uniqueShelves)
-        {
+            string[] uniqueShelves = new string[MaxRecords];
             int shelfCount = 0;
-            for (int i = 0; i < count; i++)
+
+            for (int i = 0; i < recordCount; i++)
             {
-                string current = shelves[i].Trim().ToUpper();
+                string shelf = partShelves[i];
                 bool exists = false;
                 for (int j = 0; j < shelfCount; j++)
                 {
-                    if (uniqueShelves[j] == current)
+                    if (string.Equals(uniqueShelves[j], shelf, StringComparison.OrdinalIgnoreCase))
                     {
                         exists = true;
                         break;
@@ -1539,129 +705,744 @@ namespace SparePartsWarehouse
                 }
                 if (!exists)
                 {
-                    uniqueShelves[shelfCount] = current;
+                    uniqueShelves[shelfCount] = shelf;
                     shelfCount++;
                 }
             }
-            return shelfCount;
+
+            Console.Write(string.Format("{0,-22} |", "Категорія \\ Полиця"));
+            for (int s = 0; s < shelfCount; s++)
+            {
+                Console.Write(string.Format(" {0,8} |", Truncate(uniqueShelves[s], 8)));
+            }
+            Console.WriteLine(string.Format(" {0,10}", "Разом"));
+            Console.WriteLine(new string('-', 24 + shelfCount * 11 + 12));
+
+            int[] colTotals = new int[shelfCount];
+            int grandTotalByRows = 0;
+
+            for (int c = 0; c < categoryCount; c++)
+            {
+                int catId = categoryIds[c];
+                int rowTotal = 0;
+                Console.Write(string.Format("{0,-22} |", Truncate(categoryNames[c], 22)));
+
+                for (int s = 0; s < shelfCount; s++)
+                {
+                    int cellSum = 0;
+                    for (int r = 0; r < recordCount; r++)
+                    {
+                        if (partCategoryIds[r] == catId &&
+                            string.Equals(partShelves[r], uniqueShelves[s], StringComparison.OrdinalIgnoreCase))
+                        {
+                            cellSum += partQuantities[r];
+                        }
+                    }
+                    Console.Write(string.Format(" {0,8} |", cellSum));
+                    rowTotal += cellSum;
+                    colTotals[s] += cellSum;
+                }
+
+                grandTotalByRows += rowTotal;
+                Console.WriteLine(string.Format(" {0,10}", rowTotal));
+            }
+
+            Console.WriteLine(new string('-', 24 + shelfCount * 11 + 12));
+            Console.Write(string.Format("{0,-22} |", "Разом по полицях"));
+            for (int s = 0; s < shelfCount; s++)
+            {
+                Console.Write(string.Format(" {0,8} |", colTotals[s]));
+            }
+            Console.WriteLine(string.Format(" {0,10}", grandTotalByRows));
         }
 
-        static int FindShelfIndex(string[] uniqueShelves, int shelfCount, string shelf)
+        static void SortRecordsMenu()
         {
-            string normalized = shelf.Trim().ToUpper();
-            for (int j = 0; j < shelfCount; j++)
+            Console.WriteLine();
+            Console.WriteLine("--- Сортування записів ---");
+            Console.WriteLine("1 - За назвою (А -> Я)");
+            Console.WriteLine("2 - За ціною (від дешевших до дорожчих)");
+            Console.WriteLine("3 - За кількістю (від більшої до меншої)");
+            Console.Write("Оберіть спосіб сортування (1 - 3): ");
+            string mode = ReadLineSafe();
+
+            if (recordCount < 2)
             {
-                if (uniqueShelves[j] == normalized)
+                Console.WriteLine("Недостатньо записів для сортування.");
+                return;
+            }
+
+            if (mode != "1" && mode != "2" && mode != "3")
+            {
+                Console.WriteLine("Невірний вибір.");
+                return;
+            }
+
+            for (int i = 0; i < recordCount - 1; i++)
+            {
+                for (int j = 0; j < recordCount - i - 1; j++)
                 {
-                    return j;
+                    bool needSwap = false;
+                    if (mode == "1")
+                    {
+                        needSwap = string.Compare(partNames[j], partNames[j + 1], StringComparison.CurrentCultureIgnoreCase) > 0;
+                    }
+                    else if (mode == "2")
+                    {
+                        needSwap = partPrices[j] > partPrices[j + 1];
+                    }
+                    else if (mode == "3")
+                    {
+                        needSwap = partQuantities[j] < partQuantities[j + 1];
+                    }
+
+                    if (needSwap)
+                    {
+                        SwapRecords(j, j + 1);
+                    }
+                }
+            }
+
+            hasUnsavedChanges = true;
+            Console.WriteLine("Список відсортовано.");
+            ShowAllRecords();
+        }
+
+        static void SwapRecords(int a, int b)
+        {
+            string tmpCode = partCodes[a];
+            partCodes[a] = partCodes[b];
+            partCodes[b] = tmpCode;
+
+            string tmpName = partNames[a];
+            partNames[a] = partNames[b];
+            partNames[b] = tmpName;
+
+            int tmpCat = partCategoryIds[a];
+            partCategoryIds[a] = partCategoryIds[b];
+            partCategoryIds[b] = tmpCat;
+
+            int tmpQty = partQuantities[a];
+            partQuantities[a] = partQuantities[b];
+            partQuantities[b] = tmpQty;
+
+            decimal tmpPrice = partPrices[a];
+            partPrices[a] = partPrices[b];
+            partPrices[b] = tmpPrice;
+
+            string tmpShelf = partShelves[a];
+            partShelves[a] = partShelves[b];
+            partShelves[b] = tmpShelf;
+        }
+
+        static void SaveAllData()
+        {
+            Console.WriteLine();
+            Console.WriteLine("--- Збереження даних у файли ---");
+            SaveCategoriesToFile(false);
+            SaveUsersToFile(false);
+            SaveRecordsToFile(false);
+            hasUnsavedChanges = false;
+        }
+
+        static void LoadAllData()
+        {
+            Console.WriteLine();
+            Console.WriteLine("--- Завантаження даних із файлів ---");
+            LoadCategoriesFromFile(false);
+            LoadUsersFromFile(false);
+            LoadRecordsFromFile(false);
+            hasUnsavedChanges = false;
+        }
+
+        static void SaveRecordsToFile(bool silent)
+        {
+            try
+            {
+                string[] lines = new string[recordCount];
+                for (int i = 0; i < recordCount; i++)
+                {
+                    lines[i] = partCodes[i] + "|" +
+                               partNames[i] + "|" +
+                               partCategoryIds[i].ToString(CultureInfo.InvariantCulture) + "|" +
+                               partQuantities[i].ToString(CultureInfo.InvariantCulture) + "|" +
+                               partPrices[i].ToString(CultureInfo.InvariantCulture) + "|" +
+                               partShelves[i];
+                }
+                File.WriteAllLines(RecordsFilePath, lines, Encoding.UTF8);
+                if (!silent)
+                {
+                    Console.WriteLine("Записи складу збережено (" + recordCount + " шт.) -> " + RecordsFilePath);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Помилка збереження records.txt: " + ex.Message);
+            }
+        }
+
+        static void LoadRecordsFromFile(bool silent)
+        {
+            if (!File.Exists(RecordsFilePath))
+            {
+                if (!silent)
+                {
+                    Console.WriteLine("Файл records.txt ще не створено.");
+                }
+                return;
+            }
+
+            try
+            {
+                string[] lines = File.ReadAllLines(RecordsFilePath, Encoding.UTF8);
+                int loaded = 0;
+                int skipped = 0;
+
+                for (int i = 0; i < lines.Length && loaded < MaxRecords; i++)
+                {
+                    string line = lines[i].Trim();
+                    if (string.IsNullOrEmpty(line))
+                    {
+                        continue;
+                    }
+
+                    string[] parts = line.Split('|');
+                    if (parts.Length != 6)
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    int catId;
+                    int qty;
+                    decimal price;
+
+                    if (!int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out catId) ||
+                        !int.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out qty) ||
+                        !decimal.TryParse(parts[4], NumberStyles.Number, CultureInfo.InvariantCulture, out price))
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    if (FindCategoryIndexById(catId) == -1)
+                    {
+                        catId = categoryCount > 0 ? categoryIds[0] : 1;
+                    }
+
+                    partCodes[loaded] = parts[0];
+                    partNames[loaded] = parts[1];
+                    partCategoryIds[loaded] = catId;
+                    partQuantities[loaded] = qty;
+                    partPrices[loaded] = price;
+                    partShelves[loaded] = parts[5];
+                    loaded++;
+                }
+
+                recordCount = loaded;
+                if (!silent)
+                {
+                    Console.WriteLine("Завантажено записів складу: " + recordCount + (skipped > 0 ? " (пропущено пошкоджених рядків: " + skipped + ")" : ""));
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Помилка читання records.txt: " + ex.Message);
+            }
+        }
+
+        static void SaveCategoriesToFile(bool silent)
+        {
+            try
+            {
+                string[] lines = new string[categoryCount];
+                for (int i = 0; i < categoryCount; i++)
+                {
+                    lines[i] = categoryIds[i].ToString(CultureInfo.InvariantCulture) + "|" + categoryNames[i];
+                }
+                File.WriteAllLines(CategoriesFilePath, lines, Encoding.UTF8);
+                if (!silent)
+                {
+                    Console.WriteLine("Категорії збережено (" + categoryCount + " шт.) -> " + CategoriesFilePath);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Помилка збереження categories.txt: " + ex.Message);
+            }
+        }
+
+        static void LoadCategoriesFromFile(bool silent)
+        {
+            if (!File.Exists(CategoriesFilePath))
+            {
+                if (!silent)
+                {
+                    Console.WriteLine("Файл categories.txt не знайдено, використано стандартні категорії.");
+                }
+                return;
+            }
+
+            try
+            {
+                string[] lines = File.ReadAllLines(CategoriesFilePath, Encoding.UTF8);
+                int loaded = 0;
+
+                for (int i = 0; i < lines.Length && loaded < MaxCategories; i++)
+                {
+                    string line = lines[i].Trim();
+                    if (string.IsNullOrEmpty(line))
+                    {
+                        continue;
+                    }
+
+                    string[] parts = line.Split('|');
+                    int id;
+                    if (parts.Length == 2 && int.TryParse(parts[0], out id) && !string.IsNullOrWhiteSpace(parts[1]))
+                    {
+                        categoryIds[loaded] = id;
+                        categoryNames[loaded] = parts[1];
+                        loaded++;
+                    }
+                }
+
+                if (loaded > 0)
+                {
+                    categoryCount = loaded;
+                }
+
+                if (!silent)
+                {
+                    Console.WriteLine("Завантажено категорій: " + categoryCount);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Помилка читання categories.txt: " + ex.Message);
+            }
+        }
+
+        static void SaveUsersToFile(bool silent)
+        {
+            try
+            {
+                string[] lines = new string[userCount];
+                for (int i = 0; i < userCount; i++)
+                {
+                    lines[i] = userLogins[i] + "|" + userPasswords[i] + "|" + userFullNames[i] + "|" + userRoles[i];
+                }
+                File.WriteAllLines(UsersFilePath, lines, Encoding.UTF8);
+                if (!silent)
+                {
+                    Console.WriteLine("Користувачів збережено (" + userCount + " шт.) -> " + UsersFilePath);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Помилка збереження users.txt: " + ex.Message);
+            }
+        }
+
+        static void LoadUsersFromFile(bool silent)
+        {
+            if (!File.Exists(UsersFilePath))
+            {
+                if (!silent)
+                {
+                    Console.WriteLine("Файл users.txt не знайдено, використано стандартні облікові записи.");
+                }
+                return;
+            }
+
+            try
+            {
+                string[] lines = File.ReadAllLines(UsersFilePath, Encoding.UTF8);
+                int loaded = 0;
+
+                for (int i = 0; i < lines.Length && loaded < MaxUsers; i++)
+                {
+                    string line = lines[i].Trim();
+                    if (string.IsNullOrEmpty(line))
+                    {
+                        continue;
+                    }
+
+                    string[] parts = line.Split('|');
+                    if (parts.Length == 4 && !string.IsNullOrWhiteSpace(parts[0]))
+                    {
+                        userLogins[loaded] = parts[0];
+                        userPasswords[loaded] = parts[1];
+                        userFullNames[loaded] = parts[2];
+                        userRoles[loaded] = parts[3];
+                        loaded++;
+                    }
+                }
+
+                if (loaded > 0)
+                {
+                    userCount = loaded;
+                }
+
+                if (!silent)
+                {
+                    Console.WriteLine("Завантажено користувачів: " + userCount);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Помилка читання users.txt: " + ex.Message);
+            }
+        }
+
+        static void SeedTestData()
+        {
+            if (categoryCount == 0)
+            {
+                InitDefaultCategories();
+            }
+
+            recordCount = 0;
+
+            AddSeedItem("ENG-001", "Масляний фільтр Bosch", categoryIds[0], 25, 320.50m, "A-01");
+            AddSeedItem("BRK-104", "Гальмівні колодки передні", categoryIds[categoryCount > 1 ? 1 : 0], 14, 1150.00m, "B-03");
+            AddSeedItem("SUS-210", "Амортизатор передній KYB", categoryIds[categoryCount > 2 ? 2 : 0], 8, 2450.00m, "C-02");
+            AddSeedItem("ELC-305", "Свічка запалювання NGK", categoryIds[categoryCount > 3 ? 3 : 0], 40, 210.00m, "A-04");
+            AddSeedItem("ENG-019", "Ремінь ГРМ Gates", categoryIds[0], 11, 890.00m, "A-02");
+            AddSeedItem("BRK-118", "Гальмівний диск вентильований", categoryIds[categoryCount > 1 ? 1 : 0], 6, 1780.00m, "B-01");
+
+            hasUnsavedChanges = true;
+            Console.WriteLine("Склад заповнено тестовими даними (" + recordCount + " записів).");
+            ShowAllRecords();
+        }
+
+        static void AddSeedItem(string code, string name, int catId, int qty, decimal price, string shelf)
+        {
+            if (recordCount >= MaxRecords)
+            {
+                return;
+            }
+            partCodes[recordCount] = code;
+            partNames[recordCount] = name;
+            partCategoryIds[recordCount] = catId;
+            partQuantities[recordCount] = qty;
+            partPrices[recordCount] = price;
+            partShelves[recordCount] = shelf;
+            recordCount++;
+        }
+
+        static void ManageCategoriesMenu()
+        {
+            while (true)
+            {
+                Console.WriteLine();
+                Console.WriteLine("=== ДОВІДНИК КАТЕГОРІЙ ===");
+                ShowCategoriesList();
+                Console.WriteLine("1 - Додати категорію");
+                Console.WriteLine("2 - Редагувати назву категорії");
+                Console.WriteLine("3 - Видалити категорію");
+                Console.WriteLine("0 - Повернутися в головне меню");
+                Console.Write("Оберіть дію (0 - 3): ");
+                string choice = ReadLineSafe();
+
+                if (choice == "1")
+                {
+                    if (categoryCount >= MaxCategories)
+                    {
+                        Console.WriteLine("Досягнуто максимум категорій.");
+                        continue;
+                    }
+                    string newCatName = ReadNonEmptyText("Введіть назву нової категорії: ");
+                    int nextId = 1;
+                    for (int i = 0; i < categoryCount; i++)
+                    {
+                        if (categoryIds[i] >= nextId)
+                        {
+                            nextId = categoryIds[i] + 1;
+                        }
+                    }
+                    categoryIds[categoryCount] = nextId;
+                    categoryNames[categoryCount] = newCatName;
+                    categoryCount++;
+                    hasUnsavedChanges = true;
+                    Console.WriteLine("Категорію додано.");
+                }
+                else if (choice == "2")
+                {
+                    if (categoryCount == 0)
+                    {
+                        continue;
+                    }
+                    int id = ReadValidCategoryId("Введіть ID категорії для редагування: ");
+                    int idx = FindCategoryIndexById(id);
+                    string updatedName = ReadNonEmptyText("Введіть нову назву: ");
+                    categoryNames[idx] = updatedName;
+                    hasUnsavedChanges = true;
+                    Console.WriteLine("Назву категорії оновлено.");
+                }
+                else if (choice == "3")
+                {
+                    if (categoryCount <= 1)
+                    {
+                        Console.WriteLine("Не можна видалити останню категорію.");
+                        continue;
+                    }
+                    int id = ReadValidCategoryId("Введіть ID категорії для видалення: ");
+                    bool usedInRecords = false;
+                    for (int i = 0; i < recordCount; i++)
+                    {
+                        if (partCategoryIds[i] == id)
+                        {
+                            usedInRecords = true;
+                            break;
+                        }
+                    }
+                    if (usedInRecords)
+                    {
+                        Console.WriteLine("Помилка: категорія використовується в записах складу.");
+                        continue;
+                    }
+                    int idx = FindCategoryIndexById(id);
+                    for (int i = idx; i < categoryCount - 1; i++)
+                    {
+                        categoryIds[i] = categoryIds[i + 1];
+                        categoryNames[i] = categoryNames[i + 1];
+                    }
+                    categoryCount--;
+                    hasUnsavedChanges = true;
+                    Console.WriteLine("Категорію видалено.");
+                }
+                else if (choice == "0")
+                {
+                    break;
+                }
+                else
+                {
+                    Console.WriteLine("Невірний вибір.");
+                }
+            }
+        }
+
+        static void ShowCategoriesList()
+        {
+            Console.WriteLine("Доступні категорії:");
+            for (int i = 0; i < categoryCount; i++)
+            {
+                Console.WriteLine("  [" + categoryIds[i] + "] " + categoryNames[i]);
+            }
+        }
+
+        static void RunEncodingExperiment()
+        {
+            Console.WriteLine();
+            Console.WriteLine("=== ДОСЛІД ІЗ КОДАМИ СИМВОЛІВ ТА UTF-8 ===");
+            string sample = ReadNonEmptyText("Введіть слово або фразу (наприклад, Запчастина №1): ");
+
+            Console.WriteLine("Довжина рядка у символах (char): " + sample.Length);
+            byte[] utf8Bytes = Encoding.UTF8.GetBytes(sample);
+            Console.WriteLine("Розмір у байтах (UTF-8): " + utf8Bytes.Length);
+            Console.WriteLine();
+            Console.WriteLine(string.Format("{0,-8} | {1,-10} | {2,-10} | {3}", "Символ", "Код (Dec)", "Код (Hex)", "Байти UTF-8"));
+            Console.WriteLine(new string('-', 52));
+
+            for (int i = 0; i < sample.Length; i++)
+            {
+                char ch = sample[i];
+                byte[] charBytes = Encoding.UTF8.GetBytes(new char[] { ch });
+                string hexBytes = "";
+                for (int b = 0; b < charBytes.Length; b++)
+                {
+                    hexBytes += charBytes[b].ToString("X2") + " ";
+                }
+                Console.WriteLine(string.Format("{0,-8} | {1,-10} | U+{2,-8} | {3}",
+                    ch,
+                    (int)ch,
+                    ((int)ch).ToString("X4"),
+                    hexBytes.Trim()));
+            }
+        }
+
+        static void InitDefaultCategories()
+        {
+            categoryCount = 0;
+            categoryIds[0] = 1;
+            categoryNames[0] = "Двигун та фільтри";
+            categoryIds[1] = 2;
+            categoryNames[1] = "Гальмівна система";
+            categoryIds[2] = 3;
+            categoryNames[2] = "Підвіска та рульове";
+            categoryIds[3] = 4;
+            categoryNames[3] = "Електрика та запалювання";
+            categoryCount = 4;
+        }
+
+        static void InitDefaultUsers()
+        {
+            userCount = 0;
+            userLogins[0] = "admin";
+            userPasswords[0] = "admin123";
+            userFullNames[0] = "Головний адміністратор";
+            userRoles[0] = "адміністратор";
+
+            userLogins[1] = "user";
+            userPasswords[1] = "user123";
+            userFullNames[1] = "Комірник складу";
+            userRoles[1] = "користувач";
+
+            userCount = 2;
+        }
+
+        static int FindUserIndex(string login)
+        {
+            for (int i = 0; i < userCount; i++)
+            {
+                if (string.Equals(userLogins[i], login, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
                 }
             }
             return -1;
         }
 
-        static int[,] BuildPivotGrid(
-            int[] categoryIds, int[] quantities, string[] shelves,
-            int count, string[] uniqueShelves, int shelfCount, int mode)
+        static int FindRecordByCode(string code)
         {
-            int[,] grid = new int[catCount, shelfCount];
-            for (int k = 0; k < count; k++)
+            for (int i = 0; i < recordCount; i++)
             {
-                int row = CategoryIndex(categoryIds[k]);
-                int col = FindShelfIndex(uniqueShelves, shelfCount, shelves[k]);
-                if (row >= 0 && col >= 0)
+                if (string.Equals(partCodes[i], code, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (mode == 1)
-                    {
-                        grid[row, col]++;
-                    }
-                    else
-                    {
-                        grid[row, col] += quantities[k];
-                    }
+                    return i;
                 }
             }
-            return grid;
+            return -1;
         }
 
-        static void PrintPivotGrid(int[,] grid, string[] uniqueShelves, int mode)
+        static int FindCategoryIndexById(int id)
         {
-            int rows = grid.GetLength(0);
-            int cols = grid.GetLength(1);
-
-            string title = mode == 1
-                ? "Зведена таблиця: кількість позицій (категорії x полиці)"
-                : "Зведена таблиця: сумарний залишок одиниць на складі (категорії x полиці)";
-            Console.WriteLine(title);
-
-            Console.Write("{0} |", Fit("Категорія \\ Полиця", 20));
-            for (int j = 0; j < cols; j++)
+            for (int i = 0; i < categoryCount; i++)
             {
-                Console.Write("{0,8} |", uniqueShelves[j]);
-            }
-            Console.WriteLine("{0,10}", "Разом");
-
-            int lineLen = 22 + cols * 10 + 10;
-            Console.WriteLine(new string('-', lineLen));
-
-            int[] colTotals = new int[cols];
-            int grandTotalByRows = 0;
-
-            for (int i = 0; i < rows; i++)
-            {
-                int rowTotal = 0;
-                Console.Write("{0} |", Fit(catNames[i], 20));
-                for (int j = 0; j < cols; j++)
+                if (categoryIds[i] == id)
                 {
-                    int val = grid[i, j];
-                    Console.Write("{0,8} |", val);
-                    rowTotal += val;
-                    colTotals[j] += val;
+                    return i;
                 }
-                Console.WriteLine("{0,10}", rowTotal);
-                grandTotalByRows += rowTotal;
             }
-
-            Console.WriteLine(new string('-', lineLen));
-            Console.Write("{0} |", Fit("Разом по полицях", 20));
-            int grandTotalByCols = 0;
-            for (int j = 0; j < cols; j++)
-            {
-                Console.Write("{0,8} |", colTotals[j]);
-                grandTotalByCols += colTotals[j];
-            }
-            Console.WriteLine("{0,10}", grandTotalByRows);
-
-            Console.WriteLine(
-                "\nПеревірка підсумків: сума рядків = {0}, сума стовпців = {1} ({2}).",
-                grandTotalByRows,
-                grandTotalByCols,
-                grandTotalByRows == grandTotalByCols ? "збігаються" : "помилка");
+            return -1;
         }
 
-        static void ShowPivotReport(int[] categoryIds, int[] quantities, string[] shelves, int count)
+        static string GetCategoryNameById(int id)
         {
-            if (catCount == 0)
+            int idx = FindCategoryIndexById(id);
+            return idx != -1 ? categoryNames[idx] : "Невідома";
+        }
+
+        static string ReadLineSafe()
+        {
+            string? input = Console.ReadLine();
+            return input == null ? "" : input.Trim();
+        }
+
+        static string ReadNonEmptyText(string prompt)
+        {
+            while (true)
             {
-                Console.WriteLine("Довідник категорій порожній. Неможливо побудувати таблицю.");
-                return;
+                Console.Write(prompt);
+                string value = ReadLineSafe();
+                if (!string.IsNullOrWhiteSpace(value) && !value.Contains("|"))
+                {
+                    return value;
+                }
+                Console.WriteLine("Помилка: значення не може бути порожнім або містити символ '|'.");
             }
+        }
 
-            if (count == 0)
+        static int ReadIntInRange(string prompt, int min, int max)
+        {
+            while (true)
             {
-                Console.WriteLine("Сховище записів порожнє. Немає даних для зведеної таблиці.");
-                return;
+                Console.Write(prompt);
+                string raw = ReadLineSafe();
+                int result;
+                if (int.TryParse(raw, out result) && result >= min && result <= max)
+                {
+                    return result;
+                }
+                Console.WriteLine("Помилка: введіть ціле число від " + min + " до " + max + ".");
             }
+        }
 
-            Console.WriteLine("--- Зведена таблиця ---");
-            Console.WriteLine("1 — кількість позицій запчастин");
-            Console.WriteLine("2 — сума кількості одиниць на складі");
-            int mode = ReadInt("Оберіть показник для комірок (1 - 2): ", 1, 2);
-            Console.WriteLine();
+        static decimal ReadDecimalInRange(string prompt, decimal min, decimal max)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string raw = ReadLineSafe();
+                decimal result;
+                if (TryParseDecimalFlexible(raw, out result) && result >= min && result <= max)
+                {
+                    return result;
+                }
+                Console.WriteLine("Помилка: введіть коректне число від " + min + " до " + max + ".");
+            }
+        }
 
-            string[] uniqueShelves = new string[count];
-            int shelfCount = CollectUniqueShelves(shelves, count, uniqueShelves);
-            int[,] grid = BuildPivotGrid(categoryIds, quantities, shelves, count, uniqueShelves, shelfCount, mode);
-            PrintPivotGrid(grid, uniqueShelves, mode);
+        static bool TryParseDecimalFlexible(string raw, out decimal result)
+        {
+            string normalized = raw.Replace(',', '.');
+            return decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out result);
+        }
+
+        static int ReadValidCategoryId(string prompt)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string raw = ReadLineSafe();
+                int id;
+                if (int.TryParse(raw, out id) && FindCategoryIndexById(id) != -1)
+                {
+                    return id;
+                }
+                Console.WriteLine("Помилка: категорії з таким ID не існує.");
+            }
+        }
+
+        static string ReadMaskedPassword()
+        {
+            StringBuilder sb = new StringBuilder();
+            while (true)
+            {
+                ConsoleKeyInfo keyInfo = Console.ReadKey(true);
+                if (keyInfo.Key == ConsoleKey.Enter)
+                {
+                    Console.WriteLine();
+                    break;
+                }
+                if (keyInfo.Key == ConsoleKey.Backspace)
+                {
+                    if (sb.Length > 0)
+                    {
+                        sb.Remove(sb.Length - 1, 1);
+                        Console.Write("\b \b");
+                    }
+                }
+                else if (!char.IsControl(keyInfo.KeyChar))
+                {
+                    sb.Append(keyInfo.KeyChar);
+                    Console.Write("*");
+                }
+            }
+            return sb.ToString();
+        }
+
+        static string Truncate(string text, int maxLength)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return "";
+            }
+            if (text.Length <= maxLength)
+            {
+                return text;
+            }
+            return text.Substring(0, maxLength - 2) + "..";
         }
     }
 }
