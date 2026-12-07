@@ -105,6 +105,23 @@ namespace SparePartsWarehouse
             return result;
         }
 
+        static string Fit(string value, int width)
+        {
+            if (value == null)
+            {
+                value = "";
+            }
+            if (value.Length <= width)
+            {
+                return value.PadRight(width);
+            }
+            if (width <= 1)
+            {
+                return value.Substring(0, width);
+            }
+            return value.Substring(0, width - 1) + "\u2026";
+        }
+
         static bool IsValidLettersOnlyName(string value)
         {
             if (value.Length < 2)
@@ -294,7 +311,7 @@ namespace SparePartsWarehouse
             }
 
             int shown = 0;
-            Console.WriteLine("{0,4} | {1,-24} | {2,-10}", "Код", "Назва категорії", "Стан");
+            Console.WriteLine("{0,4} | {1} | {2}", "Код", Fit("Назва категорії", 24), Fit("Стан", 10));
             Console.WriteLine(new string('-', 44));
             for (int i = 0; i < catCount; i++)
             {
@@ -303,7 +320,7 @@ namespace SparePartsWarehouse
                     continue;
                 }
                 string status = catActive[i] ? "Активна" : "Вимкнена";
-                Console.WriteLine("{0,4} | {1,-24} | {2,-10}", catIds[i], catNames[i], status);
+                Console.WriteLine("{0,4} | {1} | {2}", catIds[i], Fit(catNames[i], 24), Fit(status, 10));
                 shown++;
             }
 
@@ -498,8 +515,9 @@ namespace SparePartsWarehouse
         static void PrintPartHeader()
         {
             Console.WriteLine(
-                "{0,4} | {1,-10} | {2,-22} | {3,-18} | {4,9} | {5,10} | {6,11} | {7,-7}",
-                "№", "Артикул", "Найменування", "Категорія", "Кількість", "Мін. зал.", "Ціна (грн)", "Полиця");
+                "{0,4} | {1} | {2} | {3} | {4,9} | {5,10} | {6,11} | {7}",
+                "№", Fit("Артикул", 10), Fit("Найменування", 22), Fit("Категорія", 18),
+                "Кількість", "Мін. зал.", "Ціна (грн)", Fit("Полиця", 7));
             Console.WriteLine(new string('-', 114));
         }
 
@@ -509,9 +527,15 @@ namespace SparePartsWarehouse
             int index)
         {
             Console.WriteLine(
-                "{0,4} | {1,-10} | {2,-22} | {3,-18} | {4,9} | {5,10} | {6,11:F2} | {7,-7}",
-                ids[index], articles[index], names[index], CategoryName(categoryIds[index]),
-                quantities[index], minStocks[index], prices[index], shelves[index]);
+                "{0,4} | {1} | {2} | {3} | {4,9} | {5,10} | {6,11:F2} | {7}",
+                ids[index],
+                Fit(articles[index], 10),
+                Fit(names[index], 22),
+                Fit(CategoryName(categoryIds[index]), 18),
+                quantities[index],
+                minStocks[index],
+                prices[index],
+                Fit(shelves[index], 7));
         }
 
         static void PrintAllParts(
@@ -830,7 +854,7 @@ namespace SparePartsWarehouse
                 : "Зведена таблиця: сумарний залишок одиниць на складі (категорії x полиці)";
             Console.WriteLine(title);
 
-            Console.Write("{0,-20} |", "Категорія \\ Полиця");
+            Console.Write("{0} |", Fit("Категорія \\ Полиця", 20));
             for (int j = 0; j < cols; j++)
             {
                 Console.Write("{0,8} |", uniqueShelves[j]);
@@ -846,7 +870,7 @@ namespace SparePartsWarehouse
             for (int i = 0; i < rows; i++)
             {
                 int rowTotal = 0;
-                Console.Write("{0,-20} |", catNames[i]);
+                Console.Write("{0} |", Fit(catNames[i], 20));
                 for (int j = 0; j < cols; j++)
                 {
                     int val = grid[i, j];
@@ -859,7 +883,7 @@ namespace SparePartsWarehouse
             }
 
             Console.WriteLine(new string('-', lineLen));
-            Console.Write("{0,-20} |", "Разом по полицях");
+            Console.Write("{0} |", Fit("Разом по полицях", 20));
             int grandTotalByCols = 0;
             for (int j = 0; j < cols; j++)
             {
