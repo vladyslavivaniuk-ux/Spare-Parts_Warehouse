@@ -91,12 +91,87 @@ namespace SparePartsWarehouse
             }
         }
 
+        static string Normalize(string input)
+        {
+            if (input == null)
+            {
+                return "";
+            }
+            string result = input.Trim();
+            while (result.Contains("  "))
+            {
+                result = result.Replace("  ", " ");
+            }
+            return result;
+        }
+
+        static bool IsValidLettersOnlyName(string value)
+        {
+            if (value.Length < 2)
+            {
+                return false;
+            }
+            int letterCount = 0;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (char.IsLetter(c))
+                {
+                    letterCount++;
+                }
+                else if (c != ' ' && c != '-' && c != '\'' && c != '\u2019')
+                {
+                    return false;
+                }
+            }
+            return letterCount >= 2;
+        }
+
+        static bool IsValidPartName(string value)
+        {
+            if (value.Length < 2)
+            {
+                return false;
+            }
+            int letterCount = 0;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (char.IsLetter(c))
+                {
+                    letterCount++;
+                }
+                else if (!char.IsDigit(c) && c != ' ' && c != '-' && c != '\'' && c != '\u2019' && c != '.')
+                {
+                    return false;
+                }
+            }
+            return letterCount >= 2;
+        }
+
+        static bool IsValidCodeOrShelf(string value)
+        {
+            if (value.Length < 1)
+            {
+                return false;
+            }
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (!char.IsLetterOrDigit(c) && c != '-')
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         static int ReadInt(string prompt, int min, int max)
         {
             while (true)
             {
                 Console.Write(prompt);
-                string input = Console.ReadLine();
+                string input = Normalize(Console.ReadLine());
                 int value;
                 if (int.TryParse(input, out value) && value >= min && value <= max)
                 {
@@ -111,11 +186,7 @@ namespace SparePartsWarehouse
             while (true)
             {
                 Console.Write(prompt);
-                string input = Console.ReadLine();
-                if (input != null)
-                {
-                    input = input.Replace('.', ',');
-                }
+                string input = Normalize(Console.ReadLine()).Replace('.', ',');
                 double value;
                 if (double.TryParse(input, out value) && value >= min && value <= max)
                 {
@@ -125,17 +196,57 @@ namespace SparePartsWarehouse
             }
         }
 
-        static string ReadText(string prompt, int minLength)
+        static string ReadText(string prompt, int minLength, int maxLength)
         {
             while (true)
             {
                 Console.Write(prompt);
-                string input = Console.ReadLine();
-                if (input != null && input.Trim().Length >= minLength)
+                string value = Normalize(Console.ReadLine());
+                if (value.Length < minLength)
                 {
-                    return input.Trim();
+                    Console.WriteLine("Помилка: потрібно щонайменше {0} символи.", minLength);
+                    continue;
                 }
-                Console.WriteLine("Помилка: рядок не може бути порожнім (мін. символів: {0}).", minLength);
+                if (value.Length > maxLength)
+                {
+                    Console.WriteLine("Помилка: не більше {0} символів.", maxLength);
+                    continue;
+                }
+                return value;
+            }
+        }
+
+        static string ReadValidatedName(string prompt, bool strictLettersOnly, int minLength, int maxLength)
+        {
+            while (true)
+            {
+                string value = ReadText(prompt, minLength, maxLength);
+                bool ok = strictLettersOnly ? IsValidLettersOnlyName(value) : IsValidPartName(value);
+                if (ok)
+                {
+                    return value;
+                }
+                if (strictLettersOnly)
+                {
+                    Console.WriteLine("Помилка: назва має містити лише літери, пробіли, дефіси чи апострофи (мін. 2 літери, без цифр і спецсимволів).");
+                }
+                else
+                {
+                    Console.WriteLine("Помилка: найменування має містити щонайменше 2 літери і не містити службових символів.");
+                }
+            }
+        }
+
+        static string ReadCodeOrShelf(string prompt, int minLength, int maxLength)
+        {
+            while (true)
+            {
+                string value = ReadText(prompt, minLength, maxLength).ToUpper();
+                if (IsValidCodeOrShelf(value))
+                {
+                    return value;
+                }
+                Console.WriteLine("Помилка: дозволені лише літери, цифри та дефіс без пробілів.");
             }
         }
 
@@ -210,10 +321,10 @@ namespace SparePartsWarehouse
                 return;
             }
 
-            string name = ReadText("Введіть назву нової категорії: ", 2);
+            string name = ReadValidatedName("Введіть назву нової категорії: ", true, 2, 40);
             for (int i = 0; i < catCount; i++)
             {
-                if (catNames[i].ToLower() == name.ToLower())
+                if (catNames[i].Equals(name, StringComparison.OrdinalIgnoreCase))
                 {
                     Console.WriteLine("Така категорія вже є.");
                     return;
@@ -340,12 +451,12 @@ namespace SparePartsWarehouse
                 return;
             }
 
-            string article = ReadText("Артикул (наприклад, BRK-001): ", 2);
-            string name = ReadText("Найменування деталі: ", 2);
+            string article = ReadCodeOrShelf("Артикул (наприклад, BRK-001): ", 2, 15);
+            string name = ReadValidatedName("Найменування деталі: ", false, 2, 60);
             int quantity = ReadInt("Кількість на складі (0 - 100000): ", 0, 100000);
             int minStockNum = ReadInt("Мінімальний залишок (0 - 100000): ", 0, 100000);
             double price = ReadDouble("Ціна за одиницю (грн, 0,01 - 1000000): ", 0.01, 1000000.0);
-            string shelf = ReadText("Полиця зберігання (наприклад, A-12): ", 1);
+            string shelf = ReadCodeOrShelf("Полиця зберігання (наприклад, A-12): ", 1, 10);
 
             ids[count] = nextId;
             articles[count] = article;
@@ -471,7 +582,7 @@ namespace SparePartsWarehouse
             }
             else
             {
-                string query = ReadText("Введіть текст для пошуку: ", 1).ToLower();
+                string query = ReadText("Введіть текст для пошуку: ", 1, 60).ToLower();
                 Console.WriteLine();
                 PrintPartHeader();
                 for (int i = 0; i < count; i++)
@@ -546,11 +657,11 @@ namespace SparePartsWarehouse
                     Console.WriteLine("Мінімальний залишок оновлено.");
                     break;
                 case 4:
-                    shelves[index] = ReadText("Нова полиця зберігання: ", 1);
+                    shelves[index] = ReadCodeOrShelf("Нова полиця зберігання: ", 1, 10);
                     Console.WriteLine("Полицю оновлено.");
                     break;
                 case 5:
-                    names[index] = ReadText("Нове найменування: ", 2);
+                    names[index] = ReadValidatedName("Нове найменування: ", false, 2, 60);
                     Console.WriteLine("Найменування оновлено.");
                     break;
                 case 0:
@@ -587,7 +698,7 @@ namespace SparePartsWarehouse
             PrintPartRow(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, index);
 
             Console.Write("\nПідтвердити видалення? (1 — так, 0 — ні): ");
-            string confirm = Console.ReadLine();
+            string confirm = Normalize(Console.ReadLine());
             if (confirm != "1")
             {
                 Console.WriteLine("Видалення скасовано.");
