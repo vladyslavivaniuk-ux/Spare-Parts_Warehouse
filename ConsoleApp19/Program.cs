@@ -45,9 +45,7 @@ namespace SparePartsWarehouse
 
             Console.WriteLine("Папка файлів даних: {0}", PathTo(""));
 
-            InitDefaultCategories();
-            EnsureDefaultAdmin();
-            LoadRecords(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, Capacity);
+            LoadAllData(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, Capacity);
 
             if (!RunAuthScreen())
             {
@@ -69,8 +67,8 @@ namespace SparePartsWarehouse
                     Console.WriteLine("4 — Редагувати запис");
                     Console.WriteLine("5 — Видалити запис");
                     Console.WriteLine("7 — Сортування");
-                    Console.WriteLine("8 — Зберегти у файл");
-                    Console.WriteLine("9 — Завантажити з файлу");
+                    Console.WriteLine("8 — Зберегти усі дані у файли");
+                    Console.WriteLine("9 — Завантажити усі дані з файлів");
                     Console.WriteLine("10 — Заповнити тестовими даними");
                     Console.WriteLine("11 — Довідник категорій");
                 }
@@ -109,12 +107,17 @@ namespace SparePartsWarehouse
                         }
                         break;
                     case 8:
-                        SaveRecords(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
+                        if (RequireAdmin())
+                        {
+                            SaveAllData(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
+                        }
                         break;
                     case 9:
                         if (RequireAdmin())
                         {
-                            LoadRecords(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, Capacity);
+                            string currentLogin = logins[currentUserIndex];
+                            LoadAllData(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, Capacity);
+                            RestoreCurrentUserIndex(currentLogin);
                         }
                         break;
                     case 10:
@@ -150,16 +153,187 @@ namespace SparePartsWarehouse
             return Path.Combine(AppContext.BaseDirectory, name);
         }
 
+        static void RestoreCurrentUserIndex(string login)
+        {
+            for (int i = 0; i < userCount; i++)
+            {
+                if (logins[i].Equals(login, StringComparison.OrdinalIgnoreCase) && userActive[i])
+                {
+                    currentUserIndex = i;
+                    return;
+                }
+            }
+            if (userCount > 0)
+            {
+                currentUserIndex = 0;
+            }
+        }
+
+        static void SaveCategories()
+        {
+            string path = PathTo("categories.txt");
+            string[] lines = new string[catCount];
+            for (int i = 0; i < catCount; i++)
+            {
+                lines[i] = catIds[i] + ";" + catNames[i] + ";" + (catActive[i] ? "1" : "0");
+            }
+            File.WriteAllLines(path, lines, Encoding.UTF8);
+        }
+
+        static void LoadCategories()
+        {
+            string path = PathTo("categories.txt");
+            if (!File.Exists(path))
+            {
+                Console.WriteLine("Файл категорій categories.txt не знайдено, створено базовий довідник.");
+                catCount = 0;
+                nextCatId = 1;
+                InitDefaultCategories();
+                return;
+            }
+
+            string[] lines = File.ReadAllLines(path, Encoding.UTF8);
+            catCount = 0;
+            int maxId = 0;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0)
+                {
+                    continue;
+                }
+                if (catCount == CatCapacity)
+                {
+                    break;
+                }
+
+                string[] parts = lines[i].Split(';');
+                if (parts.Length != 3)
+                {
+                    continue;
+                }
+
+                int id;
+                if (!int.TryParse(parts[0].Trim(), out id))
+                {
+                    continue;
+                }
+
+                string name = Normalize(parts[1]);
+                if (name.Length == 0)
+                {
+                    continue;
+                }
+
+                bool active = parts[2].Trim() == "1";
+                catIds[catCount] = id;
+                catNames[catCount] = name;
+                catActive[catCount] = active;
+                catCount++;
+
+                if (id > maxId)
+                {
+                    maxId = id;
+                }
+            }
+
+            nextCatId = maxId + 1;
+            Console.WriteLine("Завантажено категорій: {0}.", catCount);
+        }
+
+        static void SaveUsers()
+        {
+            string path = PathTo("users.txt");
+            string[] lines = new string[userCount];
+            for (int i = 0; i < userCount; i++)
+            {
+                lines[i] = userIds[i] + ";"
+                    + logins[i] + ";"
+                    + hashes[i] + ";"
+                    + fullNames[i] + ";"
+                    + roles[i] + ";"
+                    + (userActive[i] ? "1" : "0");
+            }
+            File.WriteAllLines(path, lines, Encoding.UTF8);
+        }
+
+        static void LoadUsers()
+        {
+            string path = PathTo("users.txt");
+            if (!File.Exists(path))
+            {
+                Console.WriteLine("Файл користувачів users.txt не знайдено, створено адміністратора за замовчуванням.");
+                userCount = 0;
+                nextUserId = 1;
+                EnsureDefaultAdmin();
+                return;
+            }
+
+            string[] lines = File.ReadAllLines(path, Encoding.UTF8);
+            userCount = 0;
+            int maxId = 0;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0)
+                {
+                    continue;
+                }
+                if (userCount == UserCapacity)
+                {
+                    break;
+                }
+
+                string[] parts = lines[i].Split(';');
+                if (parts.Length != 6)
+                {
+                    continue;
+                }
+
+                int id;
+                int hash;
+                if (!int.TryParse(parts[0].Trim(), out id)) continue;
+                if (!int.TryParse(parts[2].Trim(), out hash)) continue;
+
+                string login = Normalize(parts[1]).ToLower();
+                string fullName = Normalize(parts[3]);
+                string role = Normalize(parts[4]);
+                if (login.Length == 0 || fullName.Length == 0 || role.Length == 0)
+                {
+                    continue;
+                }
+
+                bool active = parts[5].Trim() == "1";
+                userIds[userCount] = id;
+                logins[userCount] = login;
+                hashes[userCount] = hash;
+                fullNames[userCount] = fullName;
+                roles[userCount] = role;
+                userActive[userCount] = active;
+                userCount++;
+
+                if (id > maxId)
+                {
+                    maxId = id;
+                }
+            }
+
+            nextUserId = maxId + 1;
+            if (userCount == 0)
+            {
+                EnsureDefaultAdmin();
+            }
+            else
+            {
+                Console.WriteLine("Завантажено користувачів: {0}.", userCount);
+            }
+        }
+
         static void SaveRecords(
             int[] ids, string[] articles, string[] names, int[] categoryIds,
             int[] quantities, string[] minStocks, double[] prices, string[] shelves,
             int count)
         {
-            if (!RequireAdmin())
-            {
-                return;
-            }
-
             string path = PathTo("records.txt");
             string[] lines = new string[count];
             for (int i = 0; i < count; i++)
@@ -173,16 +347,7 @@ namespace SparePartsWarehouse
                     + prices[i].ToString(CultureInfo.InvariantCulture) + ";"
                     + shelves[i];
             }
-
-            try
-            {
-                File.WriteAllLines(path, lines, Encoding.UTF8);
-                Console.WriteLine("Збережено записів: {0} (файл: {1}).", count, path);
-            }
-            catch (IOException e)
-            {
-                Console.WriteLine("Не вдалося зберегти записи: {0}", e.Message);
-            }
+            File.WriteAllLines(path, lines, Encoding.UTF8);
         }
 
         static void LoadRecords(
@@ -194,76 +359,108 @@ namespace SparePartsWarehouse
             if (!File.Exists(path))
             {
                 Console.WriteLine("Файл записів records.txt не знайдено, починаємо з порожнього сховища.");
+                count = 0;
+                nextId = 1;
                 return;
             }
 
-            try
+            string[] lines = File.ReadAllLines(path, Encoding.UTF8);
+            count = 0;
+            int maxId = 0;
+
+            for (int i = 0; i < lines.Length; i++)
             {
-                string[] lines = File.ReadAllLines(path, Encoding.UTF8);
-                count = 0;
-                int maxId = 0;
-
-                for (int i = 0; i < lines.Length; i++)
+                if (lines[i].Trim().Length == 0)
                 {
-                    if (lines[i].Trim().Length == 0)
-                    {
-                        continue;
-                    }
-                    if (count == capacity)
-                    {
-                        Console.WriteLine("Досягнуто межі сховища ({0}), решту рядків пропущено.", capacity);
-                        break;
-                    }
-
-                    string[] parts = lines[i].Split(';');
-                    if (parts.Length != 8)
-                    {
-                        continue;
-                    }
-
-                    int id;
-                    int catId;
-                    int qty;
-                    int minStock;
-                    double price;
-
-                    if (!int.TryParse(parts[0].Trim(), out id)) continue;
-                    if (!int.TryParse(parts[3].Trim(), out catId)) continue;
-                    if (!int.TryParse(parts[4].Trim(), out qty)) continue;
-                    if (!int.TryParse(parts[5].Trim(), out minStock)) continue;
-                    if (!double.TryParse(parts[6].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out price)) continue;
-
-                    string article = Normalize(parts[1]);
-                    string name = Normalize(parts[2]);
-                    string shelf = Normalize(parts[7]);
-
-                    if (article.Length == 0 || name.Length == 0 || shelf.Length == 0)
-                    {
-                        continue;
-                    }
-
-                    ids[count] = id;
-                    articles[count] = article;
-                    names[count] = name;
-                    categoryIds[count] = catId;
-                    quantities[count] = qty;
-                    minStocks[count] = minStock.ToString();
-                    prices[count] = price;
-                    shelves[count] = shelf;
-
-                    count++;
-                    if (id > maxId)
-                    {
-                        maxId = id;
-                    }
+                    continue;
+                }
+                if (count == capacity)
+                {
+                    Console.WriteLine("Досягнуто межі сховища ({0}), решту рядків пропущено.", capacity);
+                    break;
                 }
 
-                nextId = maxId + 1;
-                Console.WriteLine("Завантажено записів із файлу: {0}.", count);
+                string[] parts = lines[i].Split(';');
+                if (parts.Length != 8)
+                {
+                    continue;
+                }
+
+                int id;
+                int catId;
+                int qty;
+                int minStock;
+                double price;
+
+                if (!int.TryParse(parts[0].Trim(), out id)) continue;
+                if (!int.TryParse(parts[3].Trim(), out catId)) continue;
+                if (!int.TryParse(parts[4].Trim(), out qty)) continue;
+                if (!int.TryParse(parts[5].Trim(), out minStock)) continue;
+                if (!double.TryParse(parts[6].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out price)) continue;
+
+                string article = Normalize(parts[1]);
+                string name = Normalize(parts[2]);
+                string shelf = Normalize(parts[7]);
+
+                if (article.Length == 0 || name.Length == 0 || shelf.Length == 0)
+                {
+                    continue;
+                }
+
+                ids[count] = id;
+                articles[count] = article;
+                names[count] = name;
+                categoryIds[count] = catId;
+                quantities[count] = qty;
+                minStocks[count] = minStock.ToString();
+                prices[count] = price;
+                shelves[count] = shelf;
+
+                count++;
+                if (id > maxId)
+                {
+                    maxId = id;
+                }
+            }
+
+            nextId = maxId + 1;
+            Console.WriteLine("Завантажено записів запчастин: {0}.", count);
+        }
+
+        static void SaveAllData(
+            int[] ids, string[] articles, string[] names, int[] categoryIds,
+            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
+            int count)
+        {
+            try
+            {
+                SaveCategories();
+                SaveUsers();
+                SaveRecords(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, count);
+                Console.WriteLine(
+                    "Усі дані збережено (категорій: {0}, користувачів: {1}, запчастин: {2}).",
+                    catCount, userCount, count);
             }
             catch (IOException e)
             {
-                Console.WriteLine("Не вдалося прочитати records.txt: {0}", e.Message);
+                Console.WriteLine("Помилка під час збереження файлів: {0}", e.Message);
+            }
+        }
+
+        static void LoadAllData(
+            int[] ids, string[] articles, string[] names, int[] categoryIds,
+            int[] quantities, string[] minStocks, double[] prices, string[] shelves,
+            ref int count, ref int nextId, int capacity)
+        {
+            try
+            {
+                LoadCategories();
+                LoadUsers();
+                LoadRecords(ids, articles, names, categoryIds, quantities, minStocks, prices, shelves, ref count, ref nextId, capacity);
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine("Помилка під час читання файлів: {0}", e.Message);
             }
         }
 
@@ -375,6 +572,14 @@ namespace SparePartsWarehouse
             userCount++;
             nextUserId++;
 
+            try
+            {
+                SaveUsers();
+            }
+            catch (IOException)
+            {
+            }
+
             Console.WriteLine("Користувача «{0}» створено. Тепер увійдіть у систему.", login);
             return true;
         }
@@ -466,6 +671,13 @@ namespace SparePartsWarehouse
             }
 
             hashes[currentUserIndex] = PasswordHash(newPassword1);
+            try
+            {
+                SaveUsers();
+            }
+            catch (IOException)
+            {
+            }
             Console.WriteLine("Пароль успішно змінено.");
         }
 
