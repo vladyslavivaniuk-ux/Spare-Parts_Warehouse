@@ -471,6 +471,23 @@ namespace WarehouseApp
         {
             Console.WriteLine();
             Console.WriteLine("--- Імпорт із CSV ---");
+            Console.WriteLine("Оберіть режим імпорту:");
+            Console.WriteLine("1 - Додати прочитане до наявних записів");
+            Console.WriteLine("2 - Замінити все сховище даними з файлу");
+            Console.WriteLine("0 - Скасувати");
+            Console.Write("Ваш вибір (0 - 2): ");
+            string importMode = ReadLineSafe();
+
+            if (importMode == "0")
+            {
+                Console.WriteLine("Імпорт скасовано.");
+                return;
+            }
+            if (importMode != "1" && importMode != "2")
+            {
+                Console.WriteLine("Невірний вибір режиму.");
+                return;
+            }
 
             string[] lines;
             try
@@ -479,22 +496,22 @@ namespace WarehouseApp
             }
             catch (FileNotFoundException)
             {
-                Console.WriteLine("Файл records.csv не знайдено: " + CsvFilePath);
+                Console.WriteLine("Помилка: файл records.csv не знайдено за шляхом " + CsvFilePath);
                 return;
             }
             catch (DirectoryNotFoundException)
             {
-                Console.WriteLine("Папку з файлом не знайдено.");
+                Console.WriteLine("Помилка: папку з файлом не знайдено.");
                 return;
             }
             catch (UnauthorizedAccessException)
             {
-                Console.WriteLine("Немає прав доступу для читання файлу.");
+                Console.WriteLine("Помилка: немає прав доступу для читання файлу records.csv.");
                 return;
             }
             catch (IOException e)
             {
-                Console.WriteLine("Не вдалося прочитати файл: " + e.Message);
+                Console.WriteLine("Помилка читання файлу: " + e.Message);
                 Console.WriteLine("Можливо, файл відкритий в Excel.");
                 return;
             }
@@ -503,6 +520,11 @@ namespace WarehouseApp
             {
                 Console.WriteLine("Файл CSV порожній.");
                 return;
+            }
+
+            if (importMode == "2")
+            {
+                recordCount = 0;
             }
 
             int startLine = 0;
@@ -516,6 +538,7 @@ namespace WarehouseApp
             int totalRead = 0;
             int accepted = 0;
             int rejected = 0;
+            int overflowSkipped = 0;
             string[] rejectReasons = new string[lines.Length];
 
             for (int i = startLine; i < lines.Length; i++)
@@ -576,7 +599,7 @@ namespace WarehouseApp
                 int qty;
                 if (!int.TryParse(qtyStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out qty) || qty < 0)
                 {
-                    rejectReasons[rejected] = "рядок " + lineNumber + ": кількість «" + qtyStr + "» не є коректним невід'ємним числом";
+                    rejectReasons[rejected] = "рядок " + lineNumber + ": кількість «" + qtyStr + "» не є невід'ємним числом";
                     rejected++;
                     continue;
                 }
@@ -584,14 +607,7 @@ namespace WarehouseApp
                 decimal price;
                 if (!decimal.TryParse(priceStr, NumberStyles.Number, CultureInfo.InvariantCulture, out price) || price <= 0m)
                 {
-                    rejectReasons[rejected] = "рядок " + lineNumber + ": ціна «" + priceStr + "» не є коректним числом (очікується формат 120.50)";
-                    rejected++;
-                    continue;
-                }
-
-                if (recordCount >= MaxRecords)
-                {
-                    rejectReasons[rejected] = "рядок " + lineNumber + ": переповнення сховища (максимум " + MaxRecords + " записів)";
+                    rejectReasons[rejected] = "рядок " + lineNumber + ": ціна «" + priceStr + "» не є коректним числом";
                     rejected++;
                     continue;
                 }
@@ -604,9 +620,18 @@ namespace WarehouseApp
                     partQuantities[existingIdx] = qty;
                     partPrices[existingIdx] = price;
                     partShelves[existingIdx] = shelf;
+                    accepted++;
                 }
                 else
                 {
+                    if (recordCount >= MaxRecords)
+                    {
+                        overflowSkipped++;
+                        rejectReasons[rejected] = "рядок " + lineNumber + ": переповнення сховища (ліміт " + MaxRecords + " записів)";
+                        rejected++;
+                        continue;
+                    }
+
                     partCodes[recordCount] = code;
                     partNames[recordCount] = name;
                     partCategoryIds[recordCount] = catId;
@@ -614,12 +639,11 @@ namespace WarehouseApp
                     partPrices[recordCount] = price;
                     partShelves[recordCount] = shelf;
                     recordCount++;
+                    accepted++;
                 }
-
-                accepted++;
             }
 
-            if (accepted > 0)
+            if (accepted > 0 || importMode == "2")
             {
                 hasUnsavedChanges = true;
             }
@@ -628,6 +652,10 @@ namespace WarehouseApp
             Console.WriteLine("Прочитано рядків: " + totalRead);
             Console.WriteLine("Прийнято: " + accepted);
             Console.WriteLine("Відкинуто: " + rejected);
+            if (overflowSkipped > 0)
+            {
+                Console.WriteLine("Увага! Залишилося поза межами сховища через ліміт (" + MaxRecords + "): " + overflowSkipped);
+            }
             for (int r = 0; r < rejected; r++)
             {
                 Console.WriteLine("  " + rejectReasons[r]);
