@@ -10,6 +10,7 @@ namespace WarehouseApp
         const int MaxRecords = 100;
         const int MaxCategories = 20;
         const int MaxUsers = 50;
+        const string CsvSeparator = ";";
 
         static string[] partNames = new string[MaxRecords];
         static string[] partCodes = new string[MaxRecords];
@@ -36,6 +37,7 @@ namespace WarehouseApp
         static string RecordsFilePath => PathTo("records.txt");
         static string CategoriesFilePath => PathTo("categories.txt");
         static string UsersFilePath => PathTo("users.txt");
+        static string CsvFilePath => PathTo("records.csv");
 
         static string PathTo(string fileName)
         {
@@ -218,7 +220,7 @@ namespace WarehouseApp
                 Console.WriteLine("6  - Зведена таблиця (категорії / полиці)");
                 Console.WriteLine("7  - Сортування");
                 Console.WriteLine("8  - Зберегти у файл");
-                Console.WriteLine("9  - Завантажити з файлу");
+                Console.WriteLine("9  - Експорт у CSV та імпорт з CSV");
                 Console.WriteLine("10 - Заповнити тестовими даними");
                 Console.WriteLine("11 - Довідник категорій");
                 Console.WriteLine("12 - Дослід із кодами символів та UTF-8");
@@ -255,7 +257,7 @@ namespace WarehouseApp
                         SaveAllData();
                         return true;
                     case "9":
-                        LoadAllData();
+                        CsvMenu();
                         return true;
                     case "10":
                         SeedTestData();
@@ -319,6 +321,79 @@ namespace WarehouseApp
                         Console.WriteLine("Невірний пункт меню. Оберіть від 0 до 6.");
                         return true;
                 }
+            }
+        }
+
+        static void CsvMenu()
+        {
+            Console.WriteLine();
+            Console.WriteLine("=== ОБМІН ДАНИМИ У ФОРМАТІ CSV ===");
+            Console.WriteLine("1 - Експортувати записи у CSV (records.csv)");
+            Console.WriteLine("0 - Повернутися в головне меню");
+            Console.Write("Оберіть дію (0 - 1): ");
+            string choice = ReadLineSafe();
+
+            if (choice == "1")
+            {
+                ExportCsv();
+            }
+            else if (choice != "0")
+            {
+                Console.WriteLine("Невірний вибір.");
+            }
+        }
+
+        static string Escape(string value)
+        {
+            if (value == null)
+            {
+                return "";
+            }
+            bool needQuotes = value.Contains(CsvSeparator) || value.Contains("\"") || value.Contains("\n") || value.Contains("\r");
+            if (!needQuotes)
+            {
+                return value;
+            }
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+
+        static void ExportCsv()
+        {
+            Console.WriteLine();
+            Console.WriteLine("--- Експорт у CSV ---");
+
+            string[] lines = new string[recordCount + 1];
+            lines[0] = string.Join(CsvSeparator, "Артикул", "Назва", "ID_категорії", "Кількість", "Ціна", "Полиця");
+
+            for (int i = 0; i < recordCount; i++)
+            {
+                lines[i + 1] = string.Join(CsvSeparator,
+                    Escape(partCodes[i]),
+                    Escape(partNames[i]),
+                    partCategoryIds[i].ToString(CultureInfo.InvariantCulture),
+                    partQuantities[i].ToString(CultureInfo.InvariantCulture),
+                    partPrices[i].ToString("F2", CultureInfo.InvariantCulture),
+                    Escape(partShelves[i]));
+            }
+
+            try
+            {
+                File.WriteAllLines(CsvFilePath, lines, Encoding.UTF8);
+                Console.WriteLine("Вивантажено записів: " + recordCount);
+                Console.WriteLine("Файл: " + CsvFilePath);
+            }
+            catch (DirectoryNotFoundException)
+            {
+                Console.WriteLine("Помилка: папку для збереження файлу не знайдено.");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine("Помилка: немає прав доступу на запис файлу.");
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine("Не вдалося записати файл: " + e.Message);
+                Console.WriteLine("Можливо, файл відкритий в Excel.");
             }
         }
 
@@ -845,16 +920,6 @@ namespace WarehouseApp
             hasUnsavedChanges = false;
         }
 
-        static void LoadAllData()
-        {
-            Console.WriteLine();
-            Console.WriteLine("--- Завантаження даних із файлів ---");
-            LoadCategoriesFromFile(false);
-            LoadUsersFromFile(false);
-            LoadRecordsFromFile(false);
-            hasUnsavedChanges = false;
-        }
-
         static void SaveRecordsToFile(bool silent)
         {
             try
@@ -875,7 +940,7 @@ namespace WarehouseApp
                     Console.WriteLine("Записи складу збережено (" + recordCount + " шт.) -> " + RecordsFilePath);
                 }
             }
-            catch (Exception ex)
+            catch (IOException ex)
             {
                 Console.WriteLine("Помилка збереження records.txt: " + ex.Message);
             }
@@ -885,10 +950,6 @@ namespace WarehouseApp
         {
             if (!File.Exists(RecordsFilePath))
             {
-                if (!silent)
-                {
-                    Console.WriteLine("Файл records.txt ще не створено.");
-                }
                 return;
             }
 
@@ -896,7 +957,6 @@ namespace WarehouseApp
             {
                 string[] lines = File.ReadAllLines(RecordsFilePath, Encoding.UTF8);
                 int loaded = 0;
-                int skipped = 0;
 
                 for (int i = 0; i < lines.Length && loaded < MaxRecords; i++)
                 {
@@ -909,7 +969,6 @@ namespace WarehouseApp
                     string[] parts = line.Split('|');
                     if (parts.Length != 6)
                     {
-                        skipped++;
                         continue;
                     }
 
@@ -921,7 +980,6 @@ namespace WarehouseApp
                         !int.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out qty) ||
                         !decimal.TryParse(parts[4], NumberStyles.Number, CultureInfo.InvariantCulture, out price))
                     {
-                        skipped++;
                         continue;
                     }
 
@@ -942,10 +1000,10 @@ namespace WarehouseApp
                 recordCount = loaded;
                 if (!silent)
                 {
-                    Console.WriteLine("Завантажено записів складу: " + recordCount + (skipped > 0 ? " (пропущено пошкоджених рядків: " + skipped + ")" : ""));
+                    Console.WriteLine("Завантажено записів складу: " + recordCount);
                 }
             }
-            catch (Exception ex)
+            catch (IOException ex)
             {
                 Console.WriteLine("Помилка читання records.txt: " + ex.Message);
             }
@@ -966,7 +1024,7 @@ namespace WarehouseApp
                     Console.WriteLine("Категорії збережено (" + categoryCount + " шт.) -> " + CategoriesFilePath);
                 }
             }
-            catch (Exception ex)
+            catch (IOException ex)
             {
                 Console.WriteLine("Помилка збереження categories.txt: " + ex.Message);
             }
@@ -976,10 +1034,6 @@ namespace WarehouseApp
         {
             if (!File.Exists(CategoriesFilePath))
             {
-                if (!silent)
-                {
-                    Console.WriteLine("Файл categories.txt не знайдено, використано стандартні категорії.");
-                }
                 return;
             }
 
@@ -1010,13 +1064,8 @@ namespace WarehouseApp
                 {
                     categoryCount = loaded;
                 }
-
-                if (!silent)
-                {
-                    Console.WriteLine("Завантажено категорій: " + categoryCount);
-                }
             }
-            catch (Exception ex)
+            catch (IOException ex)
             {
                 Console.WriteLine("Помилка читання categories.txt: " + ex.Message);
             }
@@ -1037,7 +1086,7 @@ namespace WarehouseApp
                     Console.WriteLine("Користувачів збережено (" + userCount + " шт.) -> " + UsersFilePath);
                 }
             }
-            catch (Exception ex)
+            catch (IOException ex)
             {
                 Console.WriteLine("Помилка збереження users.txt: " + ex.Message);
             }
@@ -1047,10 +1096,6 @@ namespace WarehouseApp
         {
             if (!File.Exists(UsersFilePath))
             {
-                if (!silent)
-                {
-                    Console.WriteLine("Файл users.txt не знайдено, використано стандартні облікові записи.");
-                }
                 return;
             }
 
@@ -1082,13 +1127,8 @@ namespace WarehouseApp
                 {
                     userCount = loaded;
                 }
-
-                if (!silent)
-                {
-                    Console.WriteLine("Завантажено користувачів: " + userCount);
-                }
             }
-            catch (Exception ex)
+            catch (IOException ex)
             {
                 Console.WriteLine("Помилка читання users.txt: " + ex.Message);
             }
@@ -1103,9 +1143,9 @@ namespace WarehouseApp
 
             recordCount = 0;
 
-            AddSeedItem("ENG-001", "Масляний фільтр Bosch", categoryIds[0], 25, 320.50m, "A-01");
-            AddSeedItem("BRK-104", "Гальмівні колодки передні", categoryIds[categoryCount > 1 ? 1 : 0], 14, 1150.00m, "B-03");
-            AddSeedItem("SUS-210", "Амортизатор передній KYB", categoryIds[categoryCount > 2 ? 2 : 0], 8, 2450.00m, "C-02");
+            AddSeedItem("ENG-001", "Масляний фільтр, Bosch", categoryIds[0], 25, 320.50m, "A-01");
+            AddSeedItem("BRK-104", "Гальмівні колодки; передні", categoryIds[categoryCount > 1 ? 1 : 0], 14, 1150.00m, "B-03");
+            AddSeedItem("SUS-210", "Амортизатор \"KYB\" передній", categoryIds[categoryCount > 2 ? 2 : 0], 8, 2450.00m, "C-02");
             AddSeedItem("ELC-305", "Свічка запалювання NGK", categoryIds[categoryCount > 3 ? 3 : 0], 40, 210.00m, "A-04");
             AddSeedItem("ENG-019", "Ремінь ГРМ Gates", categoryIds[0], 11, 890.00m, "A-02");
             AddSeedItem("BRK-118", "Гальмівний диск вентильований", categoryIds[categoryCount > 1 ? 1 : 0], 6, 1780.00m, "B-01");
