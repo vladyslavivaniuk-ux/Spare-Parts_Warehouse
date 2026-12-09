@@ -329,13 +329,18 @@ namespace WarehouseApp
             Console.WriteLine();
             Console.WriteLine("=== ОБМІН ДАНИМИ У ФОРМАТІ CSV ===");
             Console.WriteLine("1 - Експортувати записи у CSV (records.csv)");
+            Console.WriteLine("2 - Імпортувати записи з CSV (records.csv)");
             Console.WriteLine("0 - Повернутися в головне меню");
-            Console.Write("Оберіть дію (0 - 1): ");
+            Console.Write("Оберіть дію (0 - 2): ");
             string choice = ReadLineSafe();
 
             if (choice == "1")
             {
                 ExportCsv();
+            }
+            else if (choice == "2")
+            {
+                ImportCsv();
             }
             else if (choice != "0")
             {
@@ -394,6 +399,238 @@ namespace WarehouseApp
             {
                 Console.WriteLine("Не вдалося записати файл: " + e.Message);
                 Console.WriteLine("Можливо, файл відкритий в Excel.");
+            }
+        }
+
+        static string[] SplitCsvLine(string line, char sep)
+        {
+            string[] temp = new string[20];
+            int count = 0;
+            StringBuilder current = new StringBuilder();
+            bool inQuotes = false;
+
+            for (int i = 0; i < line.Length; i++)
+            {
+                char c = line[i];
+                if (inQuotes)
+                {
+                    if (c == '"')
+                    {
+                        if (i + 1 < line.Length && line[i + 1] == '"')
+                        {
+                            current.Append('"');
+                            i++;
+                        }
+                        else
+                        {
+                            inQuotes = false;
+                        }
+                    }
+                    else
+                    {
+                        current.Append(c);
+                    }
+                }
+                else
+                {
+                    if (c == '"')
+                    {
+                        inQuotes = true;
+                    }
+                    else if (c == sep)
+                    {
+                        if (count < temp.Length)
+                        {
+                            temp[count] = current.ToString();
+                            count++;
+                        }
+                        current.Clear();
+                    }
+                    else
+                    {
+                        current.Append(c);
+                    }
+                }
+            }
+
+            if (count < temp.Length)
+            {
+                temp[count] = current.ToString();
+                count++;
+            }
+
+            string[] result = new string[count];
+            for (int i = 0; i < count; i++)
+            {
+                result[i] = temp[i];
+            }
+            return result;
+        }
+
+        static void ImportCsv()
+        {
+            Console.WriteLine();
+            Console.WriteLine("--- Імпорт із CSV ---");
+
+            string[] lines;
+            try
+            {
+                lines = File.ReadAllLines(CsvFilePath, Encoding.UTF8);
+            }
+            catch (FileNotFoundException)
+            {
+                Console.WriteLine("Файл records.csv не знайдено: " + CsvFilePath);
+                return;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                Console.WriteLine("Папку з файлом не знайдено.");
+                return;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine("Немає прав доступу для читання файлу.");
+                return;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine("Не вдалося прочитати файл: " + e.Message);
+                Console.WriteLine("Можливо, файл відкритий в Excel.");
+                return;
+            }
+
+            if (lines.Length == 0)
+            {
+                Console.WriteLine("Файл CSV порожній.");
+                return;
+            }
+
+            int startLine = 0;
+            string[] firstParts = SplitCsvLine(lines[0], CsvSeparator[0]);
+            int dummyCat;
+            if (firstParts.Length >= 3 && !int.TryParse(firstParts[2].Trim(), out dummyCat))
+            {
+                startLine = 1;
+            }
+
+            int totalRead = 0;
+            int accepted = 0;
+            int rejected = 0;
+            string[] rejectReasons = new string[lines.Length];
+
+            for (int i = startLine; i < lines.Length; i++)
+            {
+                string rawLine = lines[i];
+                if (string.IsNullOrWhiteSpace(rawLine))
+                {
+                    continue;
+                }
+
+                totalRead++;
+                int lineNumber = i + 1;
+                string[] parts = SplitCsvLine(rawLine, CsvSeparator[0]);
+
+                if (parts.Length != 6)
+                {
+                    rejectReasons[rejected] = "рядок " + lineNumber + ": полів " + parts.Length + " замість 6";
+                    rejected++;
+                    continue;
+                }
+
+                string code = parts[0].Trim();
+                string name = parts[1].Trim();
+                string catStr = parts[2].Trim();
+                string qtyStr = parts[3].Trim();
+                string priceStr = parts[4].Trim();
+                string shelf = parts[5].Trim();
+
+                if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(shelf))
+                {
+                    rejectReasons[rejected] = "рядок " + lineNumber + ": порожній артикул, назва або полиця";
+                    rejected++;
+                    continue;
+                }
+
+                if (code.Contains("|") || name.Contains("|") || shelf.Contains("|"))
+                {
+                    rejectReasons[rejected] = "рядок " + lineNumber + ": містить заборонений символ '|'";
+                    rejected++;
+                    continue;
+                }
+
+                int catId;
+                if (!int.TryParse(catStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out catId))
+                {
+                    rejectReasons[rejected] = "рядок " + lineNumber + ": ID категорії «" + catStr + "» не є числом";
+                    rejected++;
+                    continue;
+                }
+
+                if (FindCategoryIndexById(catId) == -1)
+                {
+                    rejectReasons[rejected] = "рядок " + lineNumber + ": категорії з ID " + catId + " не існує";
+                    rejected++;
+                    continue;
+                }
+
+                int qty;
+                if (!int.TryParse(qtyStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out qty) || qty < 0)
+                {
+                    rejectReasons[rejected] = "рядок " + lineNumber + ": кількість «" + qtyStr + "» не є коректним невід'ємним числом";
+                    rejected++;
+                    continue;
+                }
+
+                decimal price;
+                if (!decimal.TryParse(priceStr, NumberStyles.Number, CultureInfo.InvariantCulture, out price) || price <= 0m)
+                {
+                    rejectReasons[rejected] = "рядок " + lineNumber + ": ціна «" + priceStr + "» не є коректним числом (очікується формат 120.50)";
+                    rejected++;
+                    continue;
+                }
+
+                if (recordCount >= MaxRecords)
+                {
+                    rejectReasons[rejected] = "рядок " + lineNumber + ": переповнення сховища (максимум " + MaxRecords + " записів)";
+                    rejected++;
+                    continue;
+                }
+
+                int existingIdx = FindRecordByCode(code);
+                if (existingIdx != -1)
+                {
+                    partNames[existingIdx] = name;
+                    partCategoryIds[existingIdx] = catId;
+                    partQuantities[existingIdx] = qty;
+                    partPrices[existingIdx] = price;
+                    partShelves[existingIdx] = shelf;
+                }
+                else
+                {
+                    partCodes[recordCount] = code;
+                    partNames[recordCount] = name;
+                    partCategoryIds[recordCount] = catId;
+                    partQuantities[recordCount] = qty;
+                    partPrices[recordCount] = price;
+                    partShelves[recordCount] = shelf;
+                    recordCount++;
+                }
+
+                accepted++;
+            }
+
+            if (accepted > 0)
+            {
+                hasUnsavedChanges = true;
+            }
+
+            Console.WriteLine();
+            Console.WriteLine("Прочитано рядків: " + totalRead);
+            Console.WriteLine("Прийнято: " + accepted);
+            Console.WriteLine("Відкинуто: " + rejected);
+            for (int r = 0; r < rejected; r++)
+            {
+                Console.WriteLine("  " + rejectReasons[r]);
             }
         }
 
